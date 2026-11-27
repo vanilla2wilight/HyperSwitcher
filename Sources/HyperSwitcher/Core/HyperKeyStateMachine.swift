@@ -26,6 +26,7 @@ public struct HyperKeyDecision: Equatable, Sendable {
 public final class HyperKeyStateMachine: @unchecked Sendable {
     public static let syntheticEventUserData: Int64 = 0x4859504552 // "HYPER"
     public static let hyperCGFlags: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
+    public static let standardModifierFlags: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand]
 
     public private(set) var hyperKeyEnabled: Bool
     public private(set) var isHyperPressed: Bool = false
@@ -79,18 +80,22 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             keyCode == KeyCodeCatalog.capsLockMappedF18KeyCode
 
         if hyperKeyEnabled && isF18KeyEvent {
+            // Strip macOS F18 hardware flags (e.g. .maskSecondaryFn / .maskNonCoalesced)
+            // so synthetic flagsChanged events never trigger Fn-based voice/dictation hotkeys.
+            let baseModifierFlags = flags.intersection(Self.standardModifierFlags)
+
             if type == .keyDown {
                 if isAutorepeat {
                     return HyperKeyDecision(
                         consumeEvent: true,
-                        effectiveModifiersForShortcutMatching: effectiveModifiers(for: flags)
+                        effectiveModifiersForShortcutMatching: effectiveModifiers(for: baseModifierFlags)
                     )
                 }
                 if !isHyperPressed {
-                    let physicalHyperOverlap = flags.intersection(Self.hyperCGFlags)
+                    let physicalHyperOverlap = baseModifierFlags.intersection(Self.hyperCGFlags)
                     injectedFlags = Self.hyperCGFlags.subtracting(physicalHyperOverlap)
                     isHyperPressed = true
-                    let combinedFlags = flags.union(Self.hyperCGFlags)
+                    let combinedFlags = baseModifierFlags.union(Self.hyperCGFlags)
                     return HyperKeyDecision(
                         consumeEvent: true,
                         modifiedFlags: nil,
@@ -101,11 +106,11 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
                 }
                 return HyperKeyDecision(
                     consumeEvent: true,
-                    effectiveModifiersForShortcutMatching: effectiveModifiers(for: flags)
+                    effectiveModifiersForShortcutMatching: effectiveModifiers(for: baseModifierFlags)
                 )
             } else if type == .keyUp {
                 if isHyperPressed {
-                    let releasedFlags = flags.subtracting(injectedFlags)
+                    let releasedFlags = baseModifierFlags.subtracting(injectedFlags)
                     isHyperPressed = false
                     injectedFlags = []
                     return HyperKeyDecision(
@@ -118,7 +123,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
                 }
                 return HyperKeyDecision(
                     consumeEvent: true,
-                    effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: flags)
+                    effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: baseModifierFlags)
                 )
             }
         }
@@ -128,14 +133,17 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             let previousInjected = injectedFlags
             isHyperPressed = false
             injectedFlags = []
-            let releasedFlags = flags.subtracting(previousInjected)
-            let updatedFlags: CGEventFlags? = (releasedFlags == flags) ? nil : releasedFlags
+            let syntheticReleaseFlags = flags
+                .intersection(Self.standardModifierFlags)
+                .subtracting(previousInjected)
+            let cleanedEventFlags = flags.subtracting(previousInjected)
+            let updatedFlags: CGEventFlags? = (cleanedEventFlags == flags) ? nil : cleanedEventFlags
             return HyperKeyDecision(
                 consumeEvent: false,
                 modifiedFlags: updatedFlags,
-                syntheticFlagsEventFlags: releasedFlags,
+                syntheticFlagsEventFlags: syntheticReleaseFlags,
                 hyperStateChanged: false,
-                effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: releasedFlags)
+                effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: syntheticReleaseFlags)
             )
         }
 

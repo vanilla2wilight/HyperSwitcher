@@ -23,7 +23,7 @@ HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具
 
 👉 **[前往 GitHub Releases 免费下载最新 DMG 安装包](../../releases/latest)**
 
-下载 `HyperSwitcher-v1.1.3-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
+下载 `HyperSwitcher-v1.1.4-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
@@ -31,7 +31,7 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ### 2. 拖拽安装
 
-1. 双击打开 `HyperSwitcher-v1.1.3-macOS-universal.dmg`。
+1. 双击打开 `HyperSwitcher-v1.1.4-macOS-universal.dmg`。
 2. 将 **`HyperSwitcher.app`** 拖拽至右侧 **`Applications`** 文件夹替身，随后推出磁盘镜像。
 
 ### 3. 首次打开未公证开源应用的 Gatekeeper 放行说明
@@ -140,7 +140,7 @@ swift test \
 chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_app.sh
 
-# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.1.3-macOS-universal.dmg）
+# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.1.4-macOS-universal.dmg）
 ./scripts/build_dmg.sh
 ```
 
@@ -148,8 +148,22 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 
 ---
 
+## 常见问题排查
+
+- **按下 Caps Lock 时旧版本曾弹出微信「语音输入 / 麦克风权限未开启」提示**
+  - 在 macOS 底层，`F18` 功能键事件会默认附带 `SecondaryFn (Fn)` 标志位；`v1.1.4` 起 HyperSwitcher 在合成修饰键事件时已严格过滤非标准标志位（仅保留 `Shift` / `Control` / `Option` / `Command`）并改用 `kVK_Command` 键码，彻底避免误触微信 4.2 默认的 `Fn` 语音输入热键。如仍有需要，也可在 **微信 → 设置 → 快捷键 → 语音输入** 中自行修改或关闭该全局热键。
+- **Caps Lock 没有触发 Hyper 键，而是切换了大小写或无反应**
+  - 检查主界面 Hyper 键开关是否为开启状态，以及 `hidutil` 映射状态；可在终端执行 `hidutil property --get UserKeyMapping` 查看当前映射。
+- **快捷键按下后无响应**
+  - 确认顶部状态胶囊为绿色 **`● 已就绪`**（如覆盖安装后权限失效，请在 **系统设置 → 隐私与安全性 → 辅助功能** 中重新勾选一次 `HyperSwitcher`），并确认未处于快捷键录制状态。
+- **异常强制退出后 Caps Lock 仍处于映射状态**
+  - 重新打开一次 HyperSwitcher 并点击「还原默认」，或在终端执行 `hidutil property --set '{"UserKeyMapping":[]}'`。
+
+---
+
 ## 版本记录 (Changelog)
 
+- **v1.1.4**：修复 `F18` 底层携带 macOS `SecondaryFn (Fn)` 标志位泄漏导致触发微信「语音输入 / 麦克风权限未开启」弹窗的问题（仅保留标准修饰键标志并改用 `kVK_Command` 键码发送合成事件）。
 - **v1.1.3**：统一「裂变超维指令符 · Split-Horizon Command (`⌘`)」纯平黑曜蓝底应用图标与三态菜单栏图标；新增 Universal (Apple Silicon & Intel) DMG 打包与 GitHub Actions 自动发布流水线。
 - **v1.1.1**：新增「访达 (`Finder`)」CoreServices 三态切换与选择器支持；新增 `AppIconCache` 修复 Safari 等 Cryptex 系统应用图标与旧配置路径自动自愈。
 - **v1.1.0**：Apple Design UI / UX 全面重构（统一透明标题栏、物理雕塑感键帽、内嵌分组卡片、浮动胶囊提示、支持减少动态效果与降低透明度），完成安全与性能全面审计加固。

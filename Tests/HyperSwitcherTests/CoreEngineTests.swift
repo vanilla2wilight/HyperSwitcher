@@ -541,6 +541,74 @@ struct CoreEngineTests {
         #expect(!disabledDown.consumeEvent)
     }
 
+    @Test func hyperKeyStateMachineStripsSecondaryFnAndNonStandardFlagsOnF18() {
+        let sm = HyperKeyStateMachine(hyperKeyEnabled: true)
+
+        // 1. Standalone F18 down/up carrying macOS .maskSecondaryFn and .maskNonCoalesced
+        let down = sm.processEvent(
+            type: .keyDown,
+            keyCode: 79,
+            flags: [.maskSecondaryFn, .maskNonCoalesced],
+            isAutorepeat: false,
+            userData: 0
+        )
+        #expect(down.consumeEvent)
+        #expect(down.syntheticFlagsEventFlags == [.maskControl, .maskAlternate, .maskCommand])
+        #expect(!(down.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
+        #expect(!(down.syntheticFlagsEventFlags?.contains(.maskNonCoalesced) ?? true))
+
+        let up = sm.processEvent(
+            type: .keyUp,
+            keyCode: 79,
+            flags: [.maskSecondaryFn, .maskNonCoalesced, .maskControl, .maskAlternate, .maskCommand],
+            isAutorepeat: false,
+            userData: 0
+        )
+        #expect(up.consumeEvent)
+        #expect(up.syntheticFlagsEventFlags == CGEventFlags())
+        #expect(!(up.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
+
+        // 2. F18 down/up with physical .maskShift + .maskSecondaryFn preserves .maskShift only
+        let downWithShift = sm.processEvent(
+            type: .keyDown,
+            keyCode: 79,
+            flags: [.maskSecondaryFn, .maskShift],
+            isAutorepeat: false,
+            userData: 0
+        )
+        #expect(downWithShift.syntheticFlagsEventFlags == [.maskShift, .maskControl, .maskAlternate, .maskCommand])
+        #expect(!(downWithShift.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
+
+        let upWithShift = sm.processEvent(
+            type: .keyUp,
+            keyCode: 79,
+            flags: [.maskSecondaryFn, .maskShift, .maskControl, .maskAlternate, .maskCommand],
+            isAutorepeat: false,
+            userData: 0
+        )
+        #expect(upWithShift.syntheticFlagsEventFlags == [.maskShift])
+        #expect(!(upWithShift.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
+
+        // 3. Self-healing reset path also strips .maskSecondaryFn from synthetic release flags
+        _ = sm.processEvent(
+            type: .keyDown,
+            keyCode: 79,
+            flags: [.maskSecondaryFn],
+            isAutorepeat: false,
+            userData: 0
+        )
+        let healed = sm.processEvent(
+            type: .keyDown,
+            keyCode: 1,
+            flags: [.maskSecondaryFn, .maskControl, .maskAlternate, .maskCommand],
+            isAutorepeat: false,
+            userData: 0,
+            isPhysicalHyperKeyDown: false
+        )
+        #expect(healed.syntheticFlagsEventFlags == CGEventFlags())
+        #expect(!(healed.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
+    }
+
     // MARK: AppSwitcherCore (3-State Switching, Finder CoreServices, & Bundle Validation)
 
     @Test func appSwitcherState1LaunchesWhenNotRunning() {

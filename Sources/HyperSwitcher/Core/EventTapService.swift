@@ -4,7 +4,7 @@ import Foundation
 import os
 
 public final class EventTapService: @unchecked Sendable {
-    private static let controlKeyCode: Int64 = 59
+    private static let commandKeyCode: Int64 = 55 // kVK_Command
 
     private struct State {
         var stateMachine = HyperKeyStateMachine(hyperKeyEnabled: true)
@@ -309,7 +309,7 @@ public final class EventTapService: @unchecked Sendable {
         guard let synthetic = CGEvent(source: source) else { return }
         synthetic.type = .flagsChanged
         synthetic.flags = flags
-        synthetic.setIntegerValueField(.keyboardEventKeycode, value: Self.controlKeyCode)
+        synthetic.setIntegerValueField(.keyboardEventKeycode, value: Self.commandKeyCode)
         synthetic.setIntegerValueField(.eventSourceUserData, value: HyperKeyStateMachine.syntheticEventUserData)
         if let proxy {
             synthetic.tapPostEvent(proxy)
