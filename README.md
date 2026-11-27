@@ -1,0 +1,161 @@
+<div align="center">
+  <img src="docs/assets/icon.png" width="128" alt="HyperSwitcher Icon" />
+  <h1>HyperSwitcher</h1>
+  <p><strong>零驱动、轻量级原生 macOS Caps Lock → Hyper 键 (<code>⌃⌥⌘</code>) 与应用三态秒切工具</strong></p>
+
+  <p>
+    <img src="https://img.shields.io/badge/macOS-14.0%2B-0A84FF?style=flat-square&logo=apple&logoColor=white" alt="macOS 14.0+" />
+    <img src="https://img.shields.io/badge/Arch-Universal%20(Apple%20Silicon%20%26%20Intel)-5E5CE6?style=flat-square" alt="Universal Binary" />
+    <img src="https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6" />
+    <img src="https://img.shields.io/badge/License-MIT-34C759?style=flat-square" alt="License: MIT" />
+  </p>
+</div>
+
+---
+
+HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃ + ⌥ + ⌘`)** 映射，并结合类似 Raycast 的 **单键三态秒切** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
+
+---
+
+## 免费下载与安装 (Download & Install)
+
+### 1. 下载 DMG 安装包
+
+👉 **[前往 GitHub Releases 免费下载最新 DMG 安装包](../../releases/latest)**
+
+下载 `HyperSwitcher-v1.1.3-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
+
+```bash
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+### 2. 拖拽安装
+
+1. 双击打开 `HyperSwitcher-v1.1.3-macOS-universal.dmg`。
+2. 将 **`HyperSwitcher.app`** 拖拽至右侧 **`Applications`** 文件夹替身，随后推出磁盘镜像。
+
+### 3. 首次打开未公证开源应用的 Gatekeeper 放行说明
+
+由于个人开源项目未使用付费 Apple Developer 证书进行公证（Notarization），首次从「应用程序」启动时 macOS Gatekeeper 可能会拦截提示。可通过以下任一方式放行：
+
+- **图形界面方式**：尝试打开一次后，打开 **系统设置 → 隐私与安全性**，滚动至底部安全性区域，点击 **「仍要打开」** 并输入密码确认。
+- **终端一行放行（移除下载隔离属性）**：
+  ```bash
+  xattr -cr /Applications/HyperSwitcher.app
+  ```
+
+### 4. 一次性「辅助功能 (Accessibility)」授权
+
+HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开启 macOS 辅助功能权限：
+
+1. 启动后若顶部出现橙色提示横幅，点击 **「前往系统设置授权」**（或前往 **系统设置 → 隐私与安全性 → 辅助功能**）。
+2. 在列表中打开 **`HyperSwitcher`** 开关（macOS 27+ 环境下如遇到 **System & App Protection Override** 安全确认提示，按系统弹窗引导允许即可）。
+3. 返回应用点击 **「重新检测」**，状态胶囊变为绿色 **`● 已就绪`** 且横幅自动收起即可使用。
+
+---
+
+## 为什么选择 HyperSwitcher？（对比 Karabiner-Elements）
+
+如果你只需要把 Caps Lock 变成顺手的 Hyper 键并一键直达常用应用，HyperSwitcher 提供更克制、透明且低侵入的原生方案：
+
+| 对比维度 | HyperSwitcher | Karabiner-Elements |
+| :--- | :--- | :--- |
+| **底层实现** | 系统原生 `hidutil` + `CGEventTap` | 安装 DriverKit 虚拟 HID 设备驱动 |
+| **权限模型** | 仅需普通用户「辅助功能」权限，**无需 `root`** | 需要系统扩展授权与 `root` 后台守护进程 |
+| **应用三态秒切** | **开箱即用**：启动 / 隐藏 / 置顶切换（含访达专项适配） | 需手动编写复杂 JSON 规则或脚本 |
+| **冲突检测** | 内置四层实时冲突检测（系统热键/应用菜单/规则重复） | 无内置可视化冲突检测 |
+| **代码体量与审计** | 纯 Swift 开源代码，无网络请求，易于自行编译审查 | 庞大 C++ 驱动与多进程架构 |
+| **退出还原** | 退出或收到 `SIGINT`/`SIGTERM` 自动清理映射 | 依赖守护进程维持虚拟键盘状态 |
+
+---
+
+## 核心功能亮点
+
+### 1. Caps Lock → Hyper 键 (`⌃⌥⌘`) 与动态状态栏图标
+
+- 通过 `/usr/bin/hidutil` 将物理 Caps Lock (`0x700000039`) 映射为 `F18` (`0x70000006D`)，再由 `CGEventTap` 实时合成为 `Control + Option + Command` 修饰键组合（完整保留物理同时按下的 `Shift` 等修饰键）。
+- 主界面提供物理雕塑感键帽 (`SculptedKeycapView`) 实时按压动效；顶部菜单栏图标 (`MenuBarIconRenderer`) 与主图标保持 1:1 视觉同源，实时反馈 **就绪 / 按下激活 / 已关闭** 三种状态：
+
+<div align="center">
+  <img src="docs/assets/menubar-states.png" width="360" alt="HyperSwitcher Menu Bar Icon States (Ready, Active, Disabled)" />
+</div>
+
+### 2. 三态单键应用秒切 (`AppSwitcher`)
+
+- 预置示范规则：**`⌥ + S` → Safari**。按下绑定的快捷键时自动判断目标应用状态：
+  1. **未运行**：启动应用并置于前台。
+  2. **已运行且当前处于最前台并可见**：自动隐藏 (`hide`) 应用。
+  3. **在后台或已隐藏**：取消隐藏并激活所有窗口置顶。
+- **访达 (`Finder`) 专项适配**：内置支持 `/System/Library/CoreServices/Finder.app`（选择器支持中英文搜索「访达」/「Finder」），智能过滤桌面层，在桌面焦点无窗口或最后一个可见应用时自动新建窗口或最小化隐藏。
+- **Cryptex 系统应用兼容**：通过 `AppIconCache` 物化高清 `@2x` 图标并自动修复如 Safari 等位于 `/System/Volumes/Preboot/Cryptexes/...` 下的失效软链路径。
+
+### 3. 可视化快捷键录制与四层冲突检测 (`ConflictDetector`)
+
+- 录制快捷键时自动暂停现有切换规则触发，同时保持 Caps Lock → Hyper 实时转换，可直接按下 `Caps Lock + 字母/数字` 完成录制。
+- **四层实时检测**：
+  - **错误（阻止保存）**：应用内部已启用的重复快捷键。
+  - **警告（确认后保存）**：macOS 系统符号热键（读取 `com.apple.symbolichotkeys`）及系统保留快捷键（`⌘Tab`、`⌘Space`、`⌘Q`、`⌘H` 等）。
+  - **提示（参考信息）**：系统自定义应用快捷键（`NSUserKeyEquivalents`）、运行中应用菜单快捷键及常见通用热键（`⌘C`/`⌘V`/`⌘S`）。
+
+---
+
+## 技术架构与隐私安全保障
+
+```text
+物理 Caps Lock
+   │
+   ▼  (/usr/bin/hidutil UserKeyMapping: 0x700000039 -> 0x70000006D，保留其他映射)
+F18 按键事件
+   │
+   ▼  (CGEventTap 全局监听 + 0x4859504552 自注入防递归 + 休眠/超时自愈)
+HyperKeyStateMachine ──▶ 注入 ⌃⌥⌘ Flags / 菜单栏与主界面键帽实时指示
+   │
+   ▼  (KeyCombo 匹配启用规则，录制模式下暂停触发)
+AppSwitcher (Bundle ID 校验) ──▶ 启动 / 隐藏 / 置顶 / 访达窗口智能切换
+```
+
+- **零网络、纯本地**：不发起任何网络请求，不收集任何遥测或键盘输入内容（`CGEventTap` 仅匹配用户配置的 `KeyCombo`）。
+- **非破坏性键位映射**：仅增删 Caps Lock 映射项，完整保留用户的其他 `UserKeyMapping`（如 Esc ↔ Grave）。
+- **防卡键与休眠自愈**：监听 `NSWorkspace.willSleepNotification`、`.tapDisabledByTimeout` 及物理按键状态交叉校验，防止修饰键残留卡死。
+- **最小化偏好读取与权限隔离**：仅按需扫描全局与规则相关应用的偏好文件（2MB 读取保护）；配置目录与 `config.json` 强制使用 `0700` / `0600` 权限及 1MB 上限校验。
+
+---
+
+## 从源码构建与测试
+
+需要 macOS 14.0+ 与 Xcode 或 Xcode Command Line Tools（Swift 6 / SPM）：
+
+```bash
+# 1. 编译与运行单元测试
+swift build
+swift test
+
+# 如仅安装了 Command Line Tools（未安装完整 Xcode），请附加 Testing.framework 搜索路径：
+swift test \
+  -Xswiftc -F -Xswiftc /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
+  -Xlinker -rpath -Xlinker /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
+  -Xlinker -rpath -Xlinker /Library/Developer/CommandLineTools/Library/Developer/usr/lib
+
+# 2. 构建并签名 Universal .app（输出 dist/HyperSwitcher.app）
+chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
+./scripts/build_app.sh
+
+# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.1.3-macOS-universal.dmg）
+./scripts/build_dmg.sh
+```
+
+> **提示**：`scripts/build_app.sh` 会固定使用 `CFBundleIdentifier` (`com.bowen.HyperSwitcher`) 执行 ad-hoc 签名，确保本地重复构建覆盖后 macOS TCC 辅助功能权限记录尽量保持稳定。
+
+---
+
+## 版本记录 (Changelog)
+
+- **v1.1.3**：统一「裂变超维指令符 · Split-Horizon Command (`⌘`)」纯平黑曜蓝底应用图标与三态菜单栏图标；新增 Universal (Apple Silicon & Intel) DMG 打包与 GitHub Actions 自动发布流水线。
+- **v1.1.1**：新增「访达 (`Finder`)」CoreServices 三态切换与选择器支持；新增 `AppIconCache` 修复 Safari 等 Cryptex 系统应用图标与旧配置路径自动自愈。
+- **v1.1.0**：Apple Design UI / UX 全面重构（统一透明标题栏、物理雕塑感键帽、内嵌分组卡片、浮动胶囊提示、支持减少动态效果与降低透明度），完成安全与性能全面审计加固。
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源发布。

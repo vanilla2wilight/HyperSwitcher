@@ -1,0 +1,320 @@
+import ApplicationServices
+import CoreGraphics
+import Foundation
+import os
+
+public final class EventTapService: @unchecked Sendable {
+    private static let controlKeyCode: Int64 = 59
+
+    private struct State {
+        var stateMachine = HyperKeyStateMachine(hyperKeyEnabled: true)
+        var rules: [AppShortcutRule] = []
+        var isRecordingMode: Bool = false
+        var eventTap: CFMachPort?
+        var runLoopSource: CFRunLoopSource?
+        var isActive: Bool = false
+        var onHyperStateChanged: (@Sendable (Bool) -> Void)?
+        var onRuleTriggered: (@Sendable (AppShortcutRule) -> Void)?
+        var onTapStatusChanged: (@Sendable (Bool) -> Void)?
+    }
+
+    private let stateLock = OSAllocatedUnfairLock(initialState: State())
+
+    public var onHyperStateChanged: (@Sendable (Bool) -> Void)? {
+        get { stateLock.withLock { $0.onHyperStateChanged } }
+        set { stateLock.withLock { $0.onHyperStateChanged = newValue } }
+    }
+
+    public var onRuleTriggered: (@Sendable (AppShortcutRule) -> Void)? {
+        get { stateLock.withLock { $0.onRuleTriggered } }
+        set { stateLock.withLock { $0.onRuleTriggered = newValue } }
+    }
+
+    public var onTapStatusChanged: (@Sendable (Bool) -> Void)? {
+        get { stateLock.withLock { $0.onTapStatusChanged } }
+        set { stateLock.withLock { $0.onTapStatusChanged = newValue } }
+    }
+
+    public init() {}
+
+    deinit {
+        stop()
+    }
+
+    public static func isAccessibilityTrusted(prompt: Bool = false) -> Bool {
+        if prompt {
+            let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            let options = [key: true] as CFDictionary
+            return AXIsProcessTrustedWithOptions(options)
+        }
+        return AXIsProcessTrusted()
+    }
+
+    public func updateConfig(hyperKeyEnabled: Bool, rules: [AppShortcutRule]) {
+        let result: (resetDecision: HyperKeyDecision?, callback: (@Sendable (Bool) -> Void)?) = stateLock.withLock { state in
+            state.rules = rules
+            let decision = state.stateMachine.setHyperKeyEnabled(hyperKeyEnabled)
+            return (decision, state.onHyperStateChanged)
+        }
+
+        if let syntheticFlags = result.resetDecision?.syntheticFlagsEventFlags {
+            postSyntheticFlagsChanged(flags: syntheticFlags, proxy: nil)
+        }
+        if let changed = result.resetDecision?.hyperStateChanged, let callback = result.callback {
+            DispatchQueue.main.async {
+                callback(changed)
+            }
+        }
+    }
+
+    public func setRecordingMode(_ recording: Bool) {
+        stateLock.withLock { state in
+            state.isRecordingMode = recording
+        }
+    }
+
+    public func resetHyperState() {
+        let result: (resetDecision: HyperKeyDecision?, callback: (@Sendable (Bool) -> Void)?) = stateLock.withLock { state in
+            let decision = state.stateMachine.reset()
+            return (decision, state.onHyperStateChanged)
+        }
+
+        if let syntheticFlags = result.resetDecision?.syntheticFlagsEventFlags {
+            postSyntheticFlagsChanged(flags: syntheticFlags, proxy: nil)
+        }
+        if let changed = result.resetDecision?.hyperStateChanged, let callback = result.callback {
+            DispatchQueue.main.async {
+                callback(changed)
+            }
+        }
+    }
+
+    @discardableResult
+    public func start() -> Bool {
+        let alreadyRunning = stateLock.withLock { $0.eventTap != nil }
+        if alreadyRunning {
+            return true
+        }
+
+        let mask: CGEventMask =
+            (1 << CGEventType.keyDown.rawValue) |
+            (1 << CGEventType.keyUp.rawValue) |
+            (1 << CGEventType.flagsChanged.rawValue) |
+            (1 << CGEventType.leftMouseDown.rawValue) |
+            (1 << CGEventType.rightMouseDown.rawValue) |
+            (1 << CGEventType.otherMouseDown.rawValue) |
+            (1 << CGEventType.scrollWheel.rawValue)
+
+        let userInfo = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: Self.eventTapCallback,
+            userInfo: userInfo
+        ) else {
+            let callback = stateLock.withLock { state -> (@Sendable (Bool) -> Void)? in
+                state.isActive = false
+                return state.onTapStatusChanged
+            }
+            if let callback {
+                DispatchQueue.main.async {
+                    callback(false)
+                }
+            }
+            return false
+        }
+
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            CFMachPortInvalidate(tap)
+            return false
+        }
+
+        let callback = stateLock.withLock { state -> (@Sendable (Bool) -> Void)? in
+            state.eventTap = tap
+            state.runLoopSource = source
+            state.isActive = true
+            return state.onTapStatusChanged
+        }
+
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+
+        if let callback {
+            DispatchQueue.main.async {
+                callback(true)
+            }
+        }
+        return true
+    }
+
+    public func stop() {
+        let extracted = stateLock.withLock { state -> (
+            tap: CFMachPort?,
+            source: CFRunLoopSource?,
+            resetDecision: HyperKeyDecision?,
+            hyperCallback: (@Sendable (Bool) -> Void)?,
+            tapCallback: (@Sendable (Bool) -> Void)?,
+            wasActive: Bool
+        ) in
+            let tap = state.eventTap
+            let source = state.runLoopSource
+            let wasActive = state.isActive
+            state.eventTap = nil
+            state.runLoopSource = nil
+            state.isActive = false
+            let resetDecision = state.stateMachine.reset()
+            return (tap, source, resetDecision, state.onHyperStateChanged, state.onTapStatusChanged, wasActive)
+        }
+
+        if let tap = extracted.tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        if let source = extracted.source {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        if let syntheticFlags = extracted.resetDecision?.syntheticFlagsEventFlags {
+            postSyntheticFlagsChanged(flags: syntheticFlags, proxy: nil)
+        }
+        if let changed = extracted.resetDecision?.hyperStateChanged, let hyperCallback = extracted.hyperCallback {
+            DispatchQueue.main.async {
+                hyperCallback(changed)
+            }
+        }
+        if extracted.wasActive, let tapCallback = extracted.tapCallback {
+            DispatchQueue.main.async {
+                tapCallback(false)
+            }
+        }
+    }
+
+    private static let eventTapCallback: CGEventTapCallBack = { proxy, type, event, userInfo in
+        guard let userInfo else {
+            return Unmanaged.passUnretained(event)
+        }
+        let service = Unmanaged<EventTapService>.fromOpaque(userInfo).takeUnretainedValue()
+        return service.handleEvent(proxy: proxy, type: type, event: event)
+    }
+
+    private func handleEvent(
+        proxy: CGEventTapProxy,
+        type: CGEventType,
+        event: CGEvent
+    ) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            let disabledState = stateLock.withLock { state -> (
+                tap: CFMachPort?,
+                resetDecision: HyperKeyDecision?,
+                callback: (@Sendable (Bool) -> Void)?
+            ) in
+                let resetDecision = state.stateMachine.reset()
+                return (state.eventTap, resetDecision, state.onHyperStateChanged)
+            }
+
+            if let tapToReenable = disabledState.tap {
+                CGEvent.tapEnable(tap: tapToReenable, enable: true)
+            }
+            if let syntheticFlags = disabledState.resetDecision?.syntheticFlagsEventFlags {
+                postSyntheticFlagsChanged(flags: syntheticFlags, proxy: proxy)
+            }
+            if let changed = disabledState.resetDecision?.hyperStateChanged, let callback = disabledState.callback {
+                DispatchQueue.main.async {
+                    callback(changed)
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }
+
+        let userData = event.getIntegerValueField(.eventSourceUserData)
+        if userData == HyperKeyStateMachine.syntheticEventUserData {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        let isAutorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        let flags = event.flags
+
+        let isF18Event = (type == .keyDown || type == .keyUp) &&
+            keyCode == KeyCodeCatalog.capsLockMappedF18KeyCode
+        let shouldCheckPhysicalHyper = !isF18Event && stateLock.withLock { $0.stateMachine.isHyperPressed }
+        let isPhysicalHyperKeyDown: Bool? = shouldCheckPhysicalHyper
+            ? CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(KeyCodeCatalog.capsLockMappedF18KeyCode))
+            : nil
+
+        let outcome = stateLock.withLock { state -> (
+            decision: HyperKeyDecision,
+            matchedRule: AppShortcutRule?,
+            onHyperStateChanged: (@Sendable (Bool) -> Void)?,
+            onRuleTriggered: (@Sendable (AppShortcutRule) -> Void)?
+        ) in
+            let decision = state.stateMachine.processEvent(
+                type: type,
+                keyCode: keyCode,
+                flags: flags,
+                isAutorepeat: isAutorepeat,
+                userData: userData,
+                isPhysicalHyperKeyDown: isPhysicalHyperKeyDown
+            )
+
+            var matchedRule: AppShortcutRule?
+            if !decision.consumeEvent &&
+                !state.isRecordingMode &&
+                type == .keyDown &&
+                !isAutorepeat {
+                let effectiveModifiers = decision.effectiveModifiersForShortcutMatching
+                matchedRule = state.rules.first { rule in
+                    rule.isEnabled &&
+                    rule.shortcut.keyCode == keyCode &&
+                    rule.shortcut.modifiers == effectiveModifiers
+                }
+            }
+
+            return (decision, matchedRule, state.onHyperStateChanged, state.onRuleTriggered)
+        }
+
+        if let syntheticFlags = outcome.decision.syntheticFlagsEventFlags {
+            postSyntheticFlagsChanged(flags: syntheticFlags, proxy: proxy)
+        }
+
+        if let hyperChanged = outcome.decision.hyperStateChanged, let callback = outcome.onHyperStateChanged {
+            DispatchQueue.main.async {
+                callback(hyperChanged)
+            }
+        }
+
+        if outcome.decision.consumeEvent {
+            return nil
+        }
+
+        if let modifiedFlags = outcome.decision.modifiedFlags {
+            event.flags = modifiedFlags
+        }
+
+        if let rule = outcome.matchedRule {
+            let ruleCallback = outcome.onRuleTriggered
+            DispatchQueue.main.async {
+                AppSwitcher.toggleApplication(rule: rule)
+                ruleCallback?(rule)
+            }
+            return nil
+        }
+
+        return Unmanaged.passUnretained(event)
+    }
+
+    private func postSyntheticFlagsChanged(flags: CGEventFlags, proxy: CGEventTapProxy?) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let synthetic = CGEvent(source: source) else { return }
+        synthetic.type = .flagsChanged
+        synthetic.flags = flags
+        synthetic.setIntegerValueField(.keyboardEventKeycode, value: Self.controlKeyCode)
+        synthetic.setIntegerValueField(.eventSourceUserData, value: HyperKeyStateMachine.syntheticEventUserData)
+        if let proxy {
+            synthetic.tapPostEvent(proxy)
+        } else {
+            synthetic.post(tap: .cgSessionEventTap)
+        }
+    }
+}
