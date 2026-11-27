@@ -167,7 +167,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         menu.removeAllItems()
 
         let hyperStatusTitle = appState.hyperKeyEnabled
-            ? "Hyper 键：已开启（⌃⌥⌘）"
+            ? "Hyper 键：已开启（⌃⌥⇧⌘）"
             : "Hyper 键：已关闭"
         let statusHeader = NSMenuItem(title: hyperStatusTitle, action: nil, keyEquivalent: "")
         statusHeader.isEnabled = false

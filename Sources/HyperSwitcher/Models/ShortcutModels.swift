@@ -14,7 +14,7 @@ public struct KeyModifiers: OptionSet, Codable, Hashable, Sendable {
     public static let shift = KeyModifiers(rawValue: 1 << 2)
     public static let command = KeyModifiers(rawValue: 1 << 3)
 
-    public static let hyper: KeyModifiers = [.control, .option, .command]
+    public static let hyper: KeyModifiers = [.control, .option, .shift, .command]
 
     public init(cgEventFlags: CGEventFlags) {
         var result: KeyModifiers = []

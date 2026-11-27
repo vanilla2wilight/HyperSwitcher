@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import IOKit.hidsystem
 import Testing
 @testable import HyperSwitcher
 
@@ -109,14 +110,14 @@ struct CoreEngineTests {
         let modifiers: KeyModifiers = [.command, .control, .shift, .option]
         #expect(modifiers.displaySymbols == "⌃⌥⇧⌘")
 
-        #expect(KeyModifiers.hyper == [.control, .option, .command])
-        #expect(KeyModifiers.hyper.displaySymbols == "⌃⌥⌘")
+        #expect(KeyModifiers.hyper == [.control, .option, .shift, .command])
+        #expect(KeyModifiers.hyper.displaySymbols == "⌃⌥⇧⌘")
 
         let cgFlags = KeyModifiers.hyper.cgEventFlags
         #expect(cgFlags.contains(.maskControl))
         #expect(cgFlags.contains(.maskAlternate))
+        #expect(cgFlags.contains(.maskShift))
         #expect(cgFlags.contains(.maskCommand))
-        #expect(!cgFlags.contains(.maskShift))
         #expect(KeyModifiers(cgEventFlags: cgFlags) == .hyper)
 
         let nsFlags = KeyModifiers([.option, .shift]).nsEventModifierFlags
@@ -165,7 +166,7 @@ struct CoreEngineTests {
         #expect(validCombo.isValidForAppShortcut)
 
         let hyperCombo = KeyCombo(keyCode: 1, modifiers: .hyper)
-        #expect(hyperCombo.displayString == "⌃⌥⌘S")
+        #expect(hyperCombo.displayString == "⌃⌥⇧⌘S")
         #expect(hyperCombo.isValidForAppShortcut)
 
         let noModifierCombo = KeyCombo(keyCode: 1, modifiers: [])
@@ -225,10 +226,10 @@ struct CoreEngineTests {
         // Update rule
         var updatedNotes = notesRule
         updatedNotes.isEnabled = false
-        updatedNotes.shortcut = KeyCombo(keyCode: 45, modifiers: [.hyper, .shift])
+        updatedNotes.shortcut = KeyCombo(keyCode: 37, modifiers: [.control, .option, .command])
         store.updateRule(updatedNotes)
         #expect(store.config.rules.last?.isEnabled == false)
-        #expect(store.config.rules.last?.shortcut == KeyCombo(keyCode: 45, modifiers: [.hyper, .shift]))
+        #expect(store.config.rules.last?.shortcut == KeyCombo(keyCode: 37, modifiers: [.control, .option, .command]))
 
         // Toggle hyperKeyEnabled
         store.setHyperKeyEnabled(false)
@@ -400,7 +401,31 @@ struct CoreEngineTests {
         let sm = HyperKeyStateMachine(hyperKeyEnabled: true)
         #expect(!sm.isHyperPressed)
 
-        // 1. F18 keyDown -> consumes, injects ⌃⌥⌘, transitions to true
+        // Verify Hyper CGEventFlags include all 4 standard modifiers + left-side device flags only
+        let leftShiftFlag = CGEventFlags(rawValue: UInt64(NX_DEVICELSHIFTKEYMASK))
+        let leftControlFlag = CGEventFlags(rawValue: UInt64(NX_DEVICELCTLKEYMASK))
+        let leftOptionFlag = CGEventFlags(rawValue: UInt64(NX_DEVICELALTKEYMASK))
+        let leftCommandFlag = CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK))
+        let rightShiftFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERSHIFTKEYMASK))
+        let rightControlFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERCTLKEYMASK))
+        let rightOptionFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERALTKEYMASK))
+        let rightCommandFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERCMDKEYMASK))
+
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(.maskShift))
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(.maskControl))
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(.maskAlternate))
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(.maskCommand))
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(leftShiftFlag))
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(leftControlFlag))
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(leftOptionFlag))
+        #expect(HyperKeyStateMachine.hyperCGFlags.contains(leftCommandFlag))
+        #expect(!HyperKeyStateMachine.hyperCGFlags.contains(rightShiftFlag))
+        #expect(!HyperKeyStateMachine.hyperCGFlags.contains(rightControlFlag))
+        #expect(!HyperKeyStateMachine.hyperCGFlags.contains(rightOptionFlag))
+        #expect(!HyperKeyStateMachine.hyperCGFlags.contains(rightCommandFlag))
+        #expect(!HyperKeyStateMachine.hyperCGFlags.contains(.maskSecondaryFn))
+
+        // 1. F18 keyDown -> consumes, injects ⌃⌥⇧⌘ + Left device flags, transitions to true
         let down = sm.processEvent(
             type: .keyDown,
             keyCode: 79,
@@ -410,14 +435,14 @@ struct CoreEngineTests {
         )
         #expect(down.consumeEvent)
         #expect(down.hyperStateChanged == true)
-        #expect(down.syntheticFlagsEventFlags == [.maskControl, .maskAlternate, .maskCommand])
+        #expect(down.syntheticFlagsEventFlags == HyperKeyStateMachine.hyperCGFlags)
         #expect(sm.isHyperPressed)
 
         // 2. F18 autorepeat -> consumes, no duplicate transition or synthetic flags
         let repeatDown = sm.processEvent(
             type: .keyDown,
             keyCode: 79,
-            flags: [.maskControl, .maskAlternate, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags,
             isAutorepeat: true,
             userData: 0
         )
@@ -435,14 +460,14 @@ struct CoreEngineTests {
             isPhysicalHyperKeyDown: true
         )
         #expect(!keyS.consumeEvent)
-        #expect(keyS.modifiedFlags == [.maskControl, .maskAlternate, .maskCommand])
+        #expect(keyS.modifiedFlags == HyperKeyStateMachine.hyperCGFlags)
         #expect(keyS.effectiveModifiersForShortcutMatching == .hyper)
 
         // 4. F18 keyUp -> consumes, releases injected flags, transitions to false
         let up = sm.processEvent(
             type: .keyUp,
             keyCode: 79,
-            flags: [.maskControl, .maskAlternate, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags,
             isAutorepeat: false,
             userData: 0
         )
@@ -454,46 +479,50 @@ struct CoreEngineTests {
 
     @Test func hyperKeyStateMachinePreservesPhysicalModifiersAndIgnoresSyntheticUserData() {
         let sm = HyperKeyStateMachine(hyperKeyEnabled: true)
+        let rightShiftFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERSHIFTKEYMASK))
+        let physicalRightShiftAndCmd: CGEventFlags = [.maskShift, rightShiftFlag, .maskCommand]
 
-        // Physical Shift + Command already held when F18 goes down
+        // Physical Right Shift + Command already held when F18 goes down
         let down = sm.processEvent(
             type: .keyDown,
             keyCode: 79,
-            flags: [.maskShift, .maskCommand],
+            flags: physicalRightShiftAndCmd,
             isAutorepeat: false,
             userData: 0
         )
         #expect(
-            down.syntheticFlagsEventFlags == [.maskControl, .maskAlternate, .maskShift, .maskCommand]
+            down.syntheticFlagsEventFlags == HyperKeyStateMachine.hyperCGFlags.union(physicalRightShiftAndCmd)
         )
 
-        // Regular key 'S' while holding Shift + Hyper -> effective modifiers = [.control, .option, .shift, .command]
+        // Regular key 'S' while holding Right Shift + Hyper -> effective modifiers = [.control, .option, .shift, .command]
         let keyS = sm.processEvent(
             type: .keyDown,
             keyCode: 1,
-            flags: [.maskShift],
+            flags: [.maskShift, rightShiftFlag],
             isAutorepeat: false,
             userData: 0
         )
         #expect(keyS.effectiveModifiersForShortcutMatching == [.control, .option, .shift, .command])
-        #expect(keyS.modifiedFlags == [.maskControl, .maskAlternate, .maskShift, .maskCommand])
+        #expect(keyS.modifiedFlags == HyperKeyStateMachine.hyperCGFlags.union([.maskShift, rightShiftFlag]))
 
-        // F18 keyUp while physical Shift + Command are STILL held -> physical Command & Shift preserved!
+        // F18 keyUp while physical Right Shift + Command are STILL held -> physical Right Shift & Command preserved!
         let up = sm.processEvent(
             type: .keyUp,
             keyCode: 79,
-            flags: [.maskControl, .maskAlternate, .maskShift, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags.union(physicalRightShiftAndCmd),
             isAutorepeat: false,
             userData: 0
         )
-        #expect(up.syntheticFlagsEventFlags == [.maskShift, .maskCommand])
+        #expect(up.syntheticFlagsEventFlags == physicalRightShiftAndCmd)
+        #expect(up.syntheticFlagsEventFlags?.contains(rightShiftFlag) == true)
+        #expect(up.syntheticFlagsEventFlags?.contains(.maskShift) == true)
         #expect(!sm.isHyperPressed)
 
         // Synthetic event tagged with 0x4859504552 is ignored untouched
         let synthetic = sm.processEvent(
             type: .flagsChanged,
             keyCode: 0,
-            flags: [.maskControl, .maskAlternate, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags,
             isAutorepeat: false,
             userData: HyperKeyStateMachine.syntheticEventUserData
         )
@@ -512,7 +541,7 @@ struct CoreEngineTests {
         let healed = sm.processEvent(
             type: .keyDown,
             keyCode: 1,
-            flags: [.maskControl, .maskAlternate, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags,
             isAutorepeat: false,
             userData: 0,
             isPhysicalHyperKeyDown: false
@@ -543,6 +572,7 @@ struct CoreEngineTests {
 
     @Test func hyperKeyStateMachineStripsSecondaryFnAndNonStandardFlagsOnF18() {
         let sm = HyperKeyStateMachine(hyperKeyEnabled: true)
+        let rightShiftFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERSHIFTKEYMASK))
 
         // 1. Standalone F18 down/up carrying macOS .maskSecondaryFn and .maskNonCoalesced
         let down = sm.processEvent(
@@ -553,14 +583,14 @@ struct CoreEngineTests {
             userData: 0
         )
         #expect(down.consumeEvent)
-        #expect(down.syntheticFlagsEventFlags == [.maskControl, .maskAlternate, .maskCommand])
+        #expect(down.syntheticFlagsEventFlags == HyperKeyStateMachine.hyperCGFlags)
         #expect(!(down.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
         #expect(!(down.syntheticFlagsEventFlags?.contains(.maskNonCoalesced) ?? true))
 
         let up = sm.processEvent(
             type: .keyUp,
             keyCode: 79,
-            flags: [.maskSecondaryFn, .maskNonCoalesced, .maskControl, .maskAlternate, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags.union([.maskSecondaryFn, .maskNonCoalesced]),
             isAutorepeat: false,
             userData: 0
         )
@@ -568,26 +598,26 @@ struct CoreEngineTests {
         #expect(up.syntheticFlagsEventFlags == CGEventFlags())
         #expect(!(up.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
 
-        // 2. F18 down/up with physical .maskShift + .maskSecondaryFn preserves .maskShift only
-        let downWithShift = sm.processEvent(
+        // 2. F18 down/up with physical Right Shift + .maskSecondaryFn preserves Right Shift only
+        let downWithRightShift = sm.processEvent(
             type: .keyDown,
             keyCode: 79,
-            flags: [.maskSecondaryFn, .maskShift],
+            flags: [.maskSecondaryFn, .maskShift, rightShiftFlag],
             isAutorepeat: false,
             userData: 0
         )
-        #expect(downWithShift.syntheticFlagsEventFlags == [.maskShift, .maskControl, .maskAlternate, .maskCommand])
-        #expect(!(downWithShift.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
+        #expect(downWithRightShift.syntheticFlagsEventFlags == HyperKeyStateMachine.hyperCGFlags.union([.maskShift, rightShiftFlag]))
+        #expect(!(downWithRightShift.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
 
-        let upWithShift = sm.processEvent(
+        let upWithRightShift = sm.processEvent(
             type: .keyUp,
             keyCode: 79,
-            flags: [.maskSecondaryFn, .maskShift, .maskControl, .maskAlternate, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags.union([.maskSecondaryFn, .maskShift, rightShiftFlag]),
             isAutorepeat: false,
             userData: 0
         )
-        #expect(upWithShift.syntheticFlagsEventFlags == [.maskShift])
-        #expect(!(upWithShift.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
+        #expect(upWithRightShift.syntheticFlagsEventFlags == [.maskShift, rightShiftFlag])
+        #expect(!(upWithRightShift.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
 
         // 3. Self-healing reset path also strips .maskSecondaryFn from synthetic release flags
         _ = sm.processEvent(
@@ -600,7 +630,7 @@ struct CoreEngineTests {
         let healed = sm.processEvent(
             type: .keyDown,
             keyCode: 1,
-            flags: [.maskSecondaryFn, .maskControl, .maskAlternate, .maskCommand],
+            flags: HyperKeyStateMachine.hyperCGFlags.union([.maskSecondaryFn]),
             isAutorepeat: false,
             userData: 0,
             isPhysicalHyperKeyDown: false

@@ -21,7 +21,7 @@ struct HyperKeyCardView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Caps Lock → Hyper 键")
                         .font(.headline)
-                    Text("按住 Caps Lock 等同同时按下 ⌃ Control + ⌥ Option + ⌘ Command")
+                    Text("按住 Caps Lock 等同同时按下 Left ⌃ + Left ⌥ + Left ⇧ + Left ⌘")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -33,12 +33,13 @@ struct HyperKeyCardView: View {
                     .labelsHidden()
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 SculptedKeycapView(
                     symbol: "⇪",
                     subtitle: "Caps",
                     isPressed: isHyperActiveNow,
-                    isDimmed: !appState.hyperKeyEnabled
+                    isDimmed: !appState.hyperKeyEnabled,
+                    isCompact: true
                 )
 
                 Image(systemName: "arrow.right")
@@ -47,21 +48,31 @@ struct HyperKeyCardView: View {
 
                 SculptedKeycapView(
                     symbol: "⌃",
-                    subtitle: "Control",
+                    subtitle: "Ctrl",
                     isPressed: isHyperActiveNow,
-                    isDimmed: !appState.hyperKeyEnabled
+                    isDimmed: !appState.hyperKeyEnabled,
+                    isCompact: true
                 )
                 SculptedKeycapView(
                     symbol: "⌥",
-                    subtitle: "Option",
+                    subtitle: "Opt",
                     isPressed: isHyperActiveNow,
-                    isDimmed: !appState.hyperKeyEnabled
+                    isDimmed: !appState.hyperKeyEnabled,
+                    isCompact: true
+                )
+                SculptedKeycapView(
+                    symbol: "⇧",
+                    subtitle: "Shift",
+                    isPressed: isHyperActiveNow,
+                    isDimmed: !appState.hyperKeyEnabled,
+                    isCompact: true
                 )
                 SculptedKeycapView(
                     symbol: "⌘",
-                    subtitle: "Command",
+                    subtitle: "Cmd",
                     isPressed: isHyperActiveNow,
-                    isDimmed: !appState.hyperKeyEnabled
+                    isDimmed: !appState.hyperKeyEnabled,
+                    isCompact: true
                 )
 
                 Spacer()

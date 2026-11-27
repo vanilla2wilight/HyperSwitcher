@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import IOKit.hidsystem
 
 public struct HyperKeyDecision: Equatable, Sendable {
     public let consumeEvent: Bool
@@ -25,8 +26,30 @@ public struct HyperKeyDecision: Equatable, Sendable {
 
 public final class HyperKeyStateMachine: @unchecked Sendable {
     public static let syntheticEventUserData: Int64 = 0x4859504552 // "HYPER"
-    public static let hyperCGFlags: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
     public static let standardModifierFlags: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand]
+    public static let hyperLeftDeviceFlags = CGEventFlags(
+        rawValue: UInt64(
+            NX_DEVICELSHIFTKEYMASK |
+            NX_DEVICELCTLKEYMASK |
+            NX_DEVICELALTKEYMASK |
+            NX_DEVICELCMDKEYMASK
+        )
+    )
+    public static let allDeviceModifierFlags = CGEventFlags(
+        rawValue: UInt64(
+            NX_DEVICELSHIFTKEYMASK |
+            NX_DEVICERSHIFTKEYMASK |
+            NX_DEVICELCTLKEYMASK |
+            NX_DEVICERCTLKEYMASK |
+            NX_DEVICELALTKEYMASK |
+            NX_DEVICERALTKEYMASK |
+            NX_DEVICELCMDKEYMASK |
+            NX_DEVICERCMDKEYMASK
+        )
+    )
+    public static let hyperModifierFlags: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand]
+    public static let hyperCGFlags: CGEventFlags = hyperModifierFlags.union(hyperLeftDeviceFlags)
+    public static let preservedModifierFlags: CGEventFlags = standardModifierFlags.union(allDeviceModifierFlags)
 
     public private(set) var hyperKeyEnabled: Bool
     public private(set) var isHyperPressed: Bool = false
@@ -80,9 +103,9 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             keyCode == KeyCodeCatalog.capsLockMappedF18KeyCode
 
         if hyperKeyEnabled && isF18KeyEvent {
-            // Strip macOS F18 hardware flags (e.g. .maskSecondaryFn / .maskNonCoalesced)
-            // so synthetic flagsChanged events never trigger Fn-based voice/dictation hotkeys.
-            let baseModifierFlags = flags.intersection(Self.standardModifierFlags)
+            // Preserve real left/right modifier flags while stripping macOS F18 hardware flags
+            // (e.g. .maskSecondaryFn / .maskNonCoalesced) so Fn-based voice hotkeys never trigger.
+            let baseModifierFlags = flags.intersection(Self.preservedModifierFlags)
 
             if type == .keyDown {
                 if isAutorepeat {
@@ -110,7 +133,9 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
                 )
             } else if type == .keyUp {
                 if isHyperPressed {
-                    let releasedFlags = baseModifierFlags.subtracting(injectedFlags)
+                    let releasedFlags = Self.reconcileReleasedFlags(
+                        baseModifierFlags.subtracting(injectedFlags)
+                    )
                     isHyperPressed = false
                     injectedFlags = []
                     return HyperKeyDecision(
@@ -133,10 +158,10 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             let previousInjected = injectedFlags
             isHyperPressed = false
             injectedFlags = []
-            let syntheticReleaseFlags = flags
-                .intersection(Self.standardModifierFlags)
-                .subtracting(previousInjected)
-            let cleanedEventFlags = flags.subtracting(previousInjected)
+            let syntheticReleaseFlags = Self.reconcileReleasedFlags(
+                flags.intersection(Self.preservedModifierFlags).subtracting(previousInjected)
+            )
+            let cleanedEventFlags = Self.reconcileReleasedFlags(flags.subtracting(previousInjected))
             let updatedFlags: CGEventFlags? = (cleanedEventFlags == flags) ? nil : cleanedEventFlags
             return HyperKeyDecision(
                 consumeEvent: false,
@@ -166,6 +191,23 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             hyperStateChanged: nil,
             effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: flags)
         )
+    }
+
+    private static func reconcileReleasedFlags(_ flags: CGEventFlags) -> CGEventFlags {
+        var reconciled = flags
+        if reconciled.contains(CGEventFlags(rawValue: UInt64(NX_DEVICERSHIFTKEYMASK))) {
+            reconciled.insert(.maskShift)
+        }
+        if reconciled.contains(CGEventFlags(rawValue: UInt64(NX_DEVICERCTLKEYMASK))) {
+            reconciled.insert(.maskControl)
+        }
+        if reconciled.contains(CGEventFlags(rawValue: UInt64(NX_DEVICERALTKEYMASK))) {
+            reconciled.insert(.maskAlternate)
+        }
+        if reconciled.contains(CGEventFlags(rawValue: UInt64(NX_DEVICERCMDKEYMASK))) {
+            reconciled.insert(.maskCommand)
+        }
+        return reconciled
     }
 
     private func effectiveModifiers(for flags: CGEventFlags) -> KeyModifiers {

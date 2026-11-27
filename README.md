@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/icon.png" width="128" alt="HyperSwitcher Icon" />
   <h1>HyperSwitcher</h1>
-  <p><strong>零驱动、轻量级原生 macOS Caps Lock → Hyper 键 (<code>⌃⌥⌘</code>) 与应用三态秒切工具</strong></p>
+  <p><strong>零驱动、轻量级原生 macOS Caps Lock → Hyper 键 (<code>⌃⌥⇧⌘</code>) 与应用三态秒切工具</strong></p>
 
   <p>
     <img src="https://img.shields.io/badge/macOS-14.0%2B-0A84FF?style=flat-square&logo=apple&logoColor=white" alt="macOS 14.0+" />
@@ -13,7 +13,7 @@
 
 ---
 
-HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃ + ⌥ + ⌘`)** 映射，并结合类似 Raycast 的 **单键三态秒切** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
+HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)** 映射，并结合类似 Raycast 的 **单键三态秒切** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
 
 ---
 
@@ -23,7 +23,7 @@ HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具
 
 👉 **[前往 GitHub Releases 免费下载最新 DMG 安装包](../../releases/latest)**
 
-下载 `HyperSwitcher-v1.1.4-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
+下载 `HyperSwitcher-v1.1.5-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
@@ -31,7 +31,7 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ### 2. 拖拽安装
 
-1. 双击打开 `HyperSwitcher-v1.1.4-macOS-universal.dmg`。
+1. 双击打开 `HyperSwitcher-v1.1.5-macOS-universal.dmg`。
 2. 将 **`HyperSwitcher.app`** 拖拽至右侧 **`Applications`** 文件夹替身，随后推出磁盘镜像。
 
 ### 3. 首次打开未公证开源应用的 Gatekeeper 放行说明
@@ -71,9 +71,9 @@ HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开�
 
 ## 核心功能亮点
 
-### 1. Caps Lock → Hyper 键 (`⌃⌥⌘`) 与动态状态栏图标
+### 1. Caps Lock → Hyper 键 (`⌃⌥⇧⌘`) 与动态状态栏图标
 
-- 通过 `/usr/bin/hidutil` 将物理 Caps Lock (`0x700000039`) 映射为 `F18` (`0x70000006D`)，再由 `CGEventTap` 实时合成为 `Control + Option + Command` 修饰键组合（完整保留物理同时按下的 `Shift` 等修饰键）。
+- 通过 `/usr/bin/hidutil` 将物理 Caps Lock (`0x700000039`) 映射为 `F18` (`0x70000006D`)，再由 `CGEventTap` 实时合成为完整左修饰键组合 `left_shift + left_control + left_option + left_command`（`⌃⌥⇧⌘`，同时完整保留物理按下的右侧修饰键）。
 - 主界面提供物理雕塑感键帽 (`SculptedKeycapView`) 实时按压动效；顶部菜单栏图标 (`MenuBarIconRenderer`) 与主图标保持 1:1 视觉同源，实时反馈 **就绪 / 按下激活 / 已关闭** 三种状态：
 
 <div align="center">
@@ -108,7 +108,7 @@ HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开�
 F18 按键事件
    │
    ▼  (CGEventTap 全局监听 + 0x4859504552 自注入防递归 + 休眠/超时自愈)
-HyperKeyStateMachine ──▶ 注入 ⌃⌥⌘ Flags / 菜单栏与主界面键帽实时指示
+HyperKeyStateMachine ──▶ 注入 Left ⌃⌥⇧⌘ Flags / 菜单栏与主界面键帽实时指示
    │
    ▼  (KeyCombo 匹配启用规则，录制模式下暂停触发)
 AppSwitcher (Bundle ID 校验) ──▶ 启动 / 隐藏 / 置顶 / 访达窗口智能切换
@@ -140,7 +140,7 @@ swift test \
 chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_app.sh
 
-# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.1.4-macOS-universal.dmg）
+# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.1.5-macOS-universal.dmg）
 ./scripts/build_dmg.sh
 ```
 
@@ -163,6 +163,7 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 
 ## 版本记录 (Changelog)
 
+- **v1.1.5**：将 Caps Lock Hyper 键升级为完整 4 键左修饰键组合 `left_shift + left_control + left_option + left_command`（`⌃⌥⇧⌘`），同步更新主界面 4 键帽视觉指示与菜单栏状态文案。
 - **v1.1.4**：修复 `F18` 底层携带 macOS `SecondaryFn (Fn)` 标志位泄漏导致触发微信「语音输入 / 麦克风权限未开启」弹窗的问题（仅保留标准修饰键标志并改用 `kVK_Command` 键码发送合成事件）。
 - **v1.1.3**：统一「裂变超维指令符 · Split-Horizon Command (`⌘`)」纯平黑曜蓝底应用图标与三态菜单栏图标；新增 Universal (Apple Silicon & Intel) DMG 打包与 GitHub Actions 自动发布流水线。
 - **v1.1.1**：新增「访达 (`Finder`)」CoreServices 三态切换与选择器支持；新增 `AppIconCache` 修复 Safari 等 Cryptex 系统应用图标与旧配置路径自动自愈。
