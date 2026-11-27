@@ -50,8 +50,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             NX_DEVICERCMDKEYMASK
         )
     )
-    public static let hyperModifierFlags: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand]
-    public static let hyperCGFlags: CGEventFlags = hyperModifierFlags.union(hyperLeftDeviceFlags)
+    public static let hyperCGFlags: CGEventFlags = standardModifierFlags.union(hyperLeftDeviceFlags)
     public static let preservedModifierFlags: CGEventFlags = standardModifierFlags.union(allDeviceModifierFlags)
 
     private static let leftModifierSequence: [(keyCode: Int64, flag: CGEventFlags, deviceMask: CGEventFlags)] = [

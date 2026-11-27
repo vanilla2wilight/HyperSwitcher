@@ -160,7 +160,7 @@ public enum WindowTiler {
         return nil
     }
 
-    private static func isStandardWindow(_ element: AXUIElement) -> Bool {
+    static func isStandardWindow(_ element: AXUIElement) -> Bool {
         var roleRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef) == .success,
            let role = roleRef as? String,

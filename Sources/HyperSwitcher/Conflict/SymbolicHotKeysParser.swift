@@ -28,12 +28,14 @@ public enum SymbolicHotKeysParser: Sendable {
 
         let plistURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Preferences/com.apple.symbolichotkeys.plist")
-        if let data = try? Data(contentsOf: plistURL),
-           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
-            return parse(dictionary: plist)
-        }
+        return loadEnabledHotKeys(fromPlistURL: plistURL)
+    }
 
-        return []
+    internal static func loadEnabledHotKeys(fromPlistURL plistURL: URL) -> [SymbolicHotKeyEntry] {
+        guard let plist = SafePlistLoader.loadDictionary(at: plistURL) else {
+            return []
+        }
+        return parse(dictionary: plist)
     }
 
     public static func parse(dictionary: [String: Any]) -> [SymbolicHotKeyEntry] {

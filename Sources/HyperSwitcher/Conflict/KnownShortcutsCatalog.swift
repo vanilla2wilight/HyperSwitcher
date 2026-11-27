@@ -71,10 +71,6 @@ public enum KnownShortcutsCatalog: Sendable {
         convention(keyCodeSpace, .option, "第三方启动器默认热键 (⌥Space)", "Raycast、Alfred 等第三方启动器常用默认唤醒快捷键")
     ]
 
-    public static func findMatches(for combo: KeyCombo) -> [KnownShortcutEntry] {
-        (systemReserved + commonConventions).filter { $0.combo == combo }
-    }
-
     private static func reserved(
         _ keyCode: UInt16,
         _ modifiers: KeyModifiers,

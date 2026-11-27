@@ -42,10 +42,6 @@ public final class AppIconCache {
         return copy
     }
 
-    public func clearCache() {
-        cache.removeAll()
-    }
-
     private func resolveAppURL(bundleIdentifier: String, appPath: String) -> URL? {
         let fileManager = FileManager.default
 

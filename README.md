@@ -90,14 +90,14 @@ HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开�
 - **双应用「工作区」分屏切换 (`Workspace Split-Screen`)**：在统一的规则编辑器中可选择 **1 个应用（单切）** 或 **2 个应用（组成工作区分屏）**：
   - **灵活排版与比例**：支持 **左右分屏 (`Left / Right`)** 与 **上下分屏 (`Top / Bottom`)**，提供 `50:50`、`60:40`、`40:60` 分屏比例预设，并支持一键**互换槽位顺序**。
   - **工作区三态联动**：未启动或未分屏时同时拉起两个应用并自动对齐分屏（支持冷启动窗口就绪轮询）；若两个应用均已处于前台分屏状态，再次按下快捷键即可同步隐藏整个工作区。
-- **访达 (`Finder`) 专项适配与自定义目录**：内置支持 `/System/Library/CoreServices/Finder.app`（支持中英文搜索「访达」/「Finder」），可为访达指定自定义打开目录（主目录 / 桌面 / 下载 / 文稿或任意文件夹），智能过滤桌面层并处理最小化隐藏。
+- **访达 (`Finder`) 专项适配与自定义目录**：内置支持 `/System/Library/CoreServices/Finder.app`（支持中英文搜索「访达」/「Finder」），可为访达指定自定义打开目录（主目录 / 桌面 / 下载 / 文稿或任意真实文件夹——自动拦截 `.app` 等包路径并安全回退至主目录 `~`），智能过滤桌面层并处理最小化隐藏。
 - **Cryptex 系统应用兼容**：通过 `AppIconCache` 物化高清 `@2x` 图标并自动修复如 Safari 等位于 `/System/Volumes/Preboot/Cryptexes/...` 下的失效软链路径。
 
 ### 3. 可视化快捷键录制与四层冲突检测 (`ConflictDetector`)
 
 - **清晰职责分层（防冲突）**：应用切换与工作区分屏快捷键支持 **1–2 个修饰键（`⌃ ⌥ ⇧ ⌘`）+ 字母/数字**；**3–4 个修饰键组合**专供 Hyper 键（Caps Lock）使用，彻底避免规则快捷键与 Hyper 组合键相互抢占。
 - 录制快捷键时自动暂停现有切换规则触发，方便快速录入 `1–2` 修饰键目标热键。
-- **四层实时检测**：
+- **四层实时异步检测**：所有快速与应用菜单冲突扫描均在后台任务 (`Task.detached`) 中异步执行，录制与编辑规则流畅不阻塞主线程：
   - **错误（阻止保存）**：应用内部已启用的重复快捷键。
   - **警告（确认后保存）**：macOS 系统符号热键（读取 `com.apple.symbolichotkeys`）及系统保留快捷键（`⌘Tab`、`⌘Space`、`⌘Q`、`⌘H` 等）。
   - **提示（参考信息）**：系统自定义应用快捷键（`NSUserKeyEquivalents`）、运行中应用菜单快捷键及常见通用热键（`⌘C`/`⌘V`/`⌘S`）。
@@ -119,10 +119,10 @@ HyperKeyStateMachine ──▶ 注入 Left ⌃⌥⇧⌘ Flags / 菜单栏与主�
 AppSwitcher / WindowTiler (Bundle ID 校验) ──▶ 单应用三态切换 / 双应用工作区自动分屏 & 同步隐藏
 ```
 
-- **零网络、纯本地**：不发起任何网络请求，不收集任何遥测或键盘输入内容（`CGEventTap` 仅匹配用户配置的 `KeyCombo`）。
-- **非破坏性键位映射**：仅增删 Caps Lock 映射项，完整保留用户的其他 `UserKeyMapping`（如 Esc ↔ Grave）。
-- **`.cghidEventTap` 与安全输入加固**：优先使用硬件级 `.cghidEventTap` 保持与系统快捷键录制兼容（避免误判物理按键状态导致修饰键丢失），配合激活态 `IsSecureEventInputEnabled()` 监控（250ms Watchdog）、`.maskAlphaShift` 剥离、系统休眠及 `.tapDisabledByTimeout` 自动重置，防止 Hyper 修饰键残留卡死。
-- **最小化偏好读取与权限隔离**：仅按需扫描全局与规则相关应用的偏好文件（2MB 读取保护）；配置目录与 `config.json` 强制使用 `0700` / `0600` 权限及 1MB 上限校验。
+- **零网络、纯本地与事件最小化读取**：不发起任何网络请求，不收集任何遥测或键盘输入内容；`CGEventTap` 热路径对非键盘事件（且未按住 Hyper 键时）直接快速放行，不读取 `CGEvent` 键盘字段，仅在按压非 `F18` 按键时惰性查询 `IsSecureEventInputEnabled()`。
+- **非破坏性键位映射与受控子进程**：仅增删 Caps Lock 映射项并完整保留用户的其他 `UserKeyMapping`（如 Esc ↔ Grave）；调用 `/usr/bin/hidutil` 时锁定最小环境变量（`PATH=/usr/bin:/bin`、`LANG=C`）、1 MiB 输出读取上限与 2 秒超时保护。
+- **`.cghidEventTap` 与安全输入加固**：优先使用硬件级 `.cghidEventTap` 保持与系统设置快捷键录制兼容（避免误判物理按键状态导致修饰键丢失），配合按压态 `IsSecureEventInputEnabled()` 监控（主线程 250ms Watchdog）、`.maskAlphaShift` 剥离、系统休眠及 `.tapDisabledByTimeout` 自动重置，防止 Hyper 修饰键残留卡死。
+- **最小化偏好读取、防符号链接与权限隔离**：仅按需扫描全局与规则相关应用的偏好文件，通过统一 `SafePlistLoader` 校验常规文件属性、拦截符号链接并限制 `≤ 2 MiB`；配置目录与 `config.json` 强制使用 `0700` / `0600` 权限、符号链接拦截及 `1 MiB` 上限校验。
 
 ---
 
@@ -161,7 +161,7 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 - **按下 Caps Lock 时旧版本曾弹出微信「语音输入 / 麦克风权限未开启」提示**
   - 在 macOS 底层，`F18` 功能键事件会默认附带 `SecondaryFn (Fn)` 标志位；`v1.1.4` 起 HyperSwitcher 在合成修饰键事件时已严格过滤非标准标志位（仅保留 `Shift` / `Control` / `Option` / `Command`）并改用 `kVK_Command` 键码，彻底避免误触微信 4.2 默认的 `Fn` 语音输入热键。如仍有需要，也可在 **微信 → 设置 → 快捷键 → 语音输入** 中自行修改或关闭该全局热键。
 - **Caps Lock 没有触发 Hyper 键，而是切换了大小写或无反应**
-  - 检查主界面 Hyper 键开关是否为开启状态，以及 `hidutil` 映射状态；可在终端执行 `hidutil property --get UserKeyMapping` 查看当前映射。
+  - 检查主界面 Hyper 键开关是否为开启状态，也可直接点击窗口右上角状态胶囊（如 `● 已就绪`）查看实时 `hidutil` 映射与 `CGEventTap` 状态详情，或在终端执行 `hidutil property --get UserKeyMapping` 查看当前映射。
 - **快捷键按下后无响应**
   - 确认顶部状态胶囊为绿色 **`● 已就绪`**（如覆盖安装后权限失效，请在 **系统设置 → 隐私与安全性 → 辅助功能** 中重新勾选一次 `HyperSwitcher`），并确认未处于快捷键录制状态。
 - **异常强制退出后 Caps Lock 仍处于映射状态**
@@ -171,7 +171,7 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 
 ## 版本记录 (Changelog)
 
-- **v1.2.0**：新增**双应用「工作区」分屏切换 (`Workspace Split-Screen`)**（统一规则编辑器支持 1 或 2 个应用、左右/上下分屏布局、50:50 / 60:40 / 40:60 比例预设、槽位互换与工作区三态联动）；支持**自定义 3–4 键左修饰 Hyper 组合**（点击键帽自由切换并可还原默认）与**应用切换快捷键 1–2 修饰键上限约束**（与 Hyper 键清晰隔离）；修复 `.cghidEventTap` 下 Hyper + 按键传递并加入 `IsSecureEventInputEnabled()` 250ms 安全输入自愈及 `.maskAlphaShift` 剥离。
+- **v1.2.0**：新增**双应用「工作区」分屏切换 (`Workspace Split-Screen`)**（统一规则编辑器支持 1 或 2 个应用、左右/上下分屏布局、50:50 / 60:40 / 40:60 比例预设、槽位互换与工作区三态联动）；支持**自定义 3–4 键左修饰 Hyper 组合**（点击键帽自由切换并可还原默认）与**应用切换快捷键 1–2 修饰键上限约束**（与 Hyper 键清晰隔离）；修复 `.cghidEventTap` 下 Hyper + 按键传递并加入 `IsSecureEventInputEnabled()` 250ms 安全输入自愈及 `.maskAlphaShift` 剥离；打磨卡片对齐与列表圆角裁切细节；完成发布前安全/隐私加固与代码精简（`SafePlistLoader` / `ConfigStore` 符号链接拦截、`hidutil` 受限环境与有界读取、访达真实目录校验、`CGEventTap` 非键盘事件快速放行、后台异步冲突检测及 `NSSupportsAutomaticGraphicsSwitching` 支持）。
 - **v1.1.6**：优化规则编辑弹窗中的快捷键录制器为紧凑集成胶囊样式（内置清除/取消图标）；访达（Finder）支持自定义打开目录（支持快速选择主目录/桌面/下载/文稿或任意文件夹）；事件拦截升级为硬件级 `.cghidEventTap`（自动回退 `.cgSessionEventTap`）并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，兼容 macOS 系统快捷键及系统设置录制。
 - **v1.1.5**：将 Caps Lock Hyper 键升级为完整 4 键左修饰键组合 `left_shift + left_control + left_option + left_command`（`⌃⌥⇧⌘`），同步更新主界面 4 键帽视觉指示与菜单栏状态文案。
 - **v1.1.4**：修复 `F18` 底层携带 macOS `SecondaryFn (Fn)` 标志位泄漏导致触发微信「语音输入 / 麦克风权限未开启」弹窗的问题（仅保留标准修饰键标志并改用 `kVK_Command` 键码发送合成事件）。

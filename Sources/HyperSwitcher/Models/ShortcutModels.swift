@@ -52,13 +52,18 @@ public struct KeyModifiers: OptionSet, Codable, Hashable, Sendable {
         return flags
     }
 
+    public var symbolTokens: [String] {
+        let ordered: [(KeyModifiers, String)] = [
+            (.control, "⌃"),
+            (.option, "⌥"),
+            (.shift, "⇧"),
+            (.command, "⌘")
+        ]
+        return ordered.compactMap { contains($0.0) ? $0.1 : nil }
+    }
+
     public var displaySymbols: String {
-        var result = ""
-        if contains(.control) { result += "⌃" }
-        if contains(.option) { result += "⌥" }
-        if contains(.shift) { result += "⇧" }
-        if contains(.command) { result += "⌘" }
-        return result
+        symbolTokens.joined()
     }
 
     public var modifierCount: Int {
@@ -320,20 +325,24 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
         [bundleIdentifier] + (secondaryApp.map { [$0.bundleIdentifier] } ?? [])
     }
 
+    public static func abbreviateHomePath(_ rawPath: String) -> String {
+        let homePath = NSHomeDirectory()
+        if rawPath == homePath {
+            return "~"
+        }
+        let homePrefix = homePath.hasSuffix("/") ? homePath : homePath + "/"
+        if rawPath.hasPrefix(homePrefix) {
+            return "~/" + String(rawPath.dropFirst(homePrefix.count))
+        }
+        return rawPath
+    }
+
     public var displayTargetFolder: String? {
         guard let raw = customTargetPath?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else {
             return nil
         }
-        let homePath = FileManager.default.homeDirectoryForCurrentUser.path
-        if raw == homePath {
-            return "~"
-        }
-        let homePrefix = homePath.hasSuffix("/") ? homePath : homePath + "/"
-        if raw.hasPrefix(homePrefix) {
-            return "~/" + String(raw.dropFirst(homePrefix.count))
-        }
-        return raw
+        return Self.abbreviateHomePath(raw)
     }
 
     public static func defaultSafariRule() -> AppShortcutRule {

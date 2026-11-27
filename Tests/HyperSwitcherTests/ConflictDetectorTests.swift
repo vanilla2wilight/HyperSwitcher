@@ -454,4 +454,47 @@ struct ConflictDetectorTests {
         #expect(batch[newRule.id]?.first?.title == "与已有规则「Safari + Notes」重复")
         #expect(batch[workspaceRule.id]?.first?.title == "与已有规则「Terminal」重复")
     }
+
+    @Test("Symlinked plist files are rejected cleanly by scanner and symbolic hotkey loader")
+    func symlinkedPlistFilesAreRejected() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("HyperSwitcherSymlinkTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let targetPrefsPlist = tempDir.appendingPathComponent("real-target.plist")
+        let prefsPayload: [String: Any] = ["NSUserKeyEquivalents": ["隐藏测试": "@~h"]]
+        try PropertyListSerialization.data(fromPropertyList: prefsPayload, format: .binary, options: 0)
+            .write(to: targetPrefsPlist)
+
+        let symlinkAppPlist = tempDir.appendingPathComponent("com.apple.Safari.plist")
+        try FileManager.default.createSymbolicLink(at: symlinkAppPlist, withDestinationURL: targetPrefsPlist)
+
+        let symlinkGlobalPlist = tempDir.appendingPathComponent(".GlobalPreferences.plist")
+        try FileManager.default.createSymbolicLink(at: symlinkGlobalPlist, withDestinationURL: targetPrefsPlist)
+
+        let scanned = AppShortcutsScanner.scanPreferenceShortcuts(
+            preferencesDirectory: tempDir,
+            targetBundleIDs: ["com.apple.Safari"]
+        )
+        #expect(scanned.isEmpty)
+
+        let targetHotKeysPlist = tempDir.appendingPathComponent("real-hotkeys.plist")
+        let hotKeysPayload: [String: Any] = [
+            "AppleSymbolicHotKeys": [
+                "64": [
+                    "enabled": true,
+                    "value": ["parameters": [32, 49, 1048576], "type": "standard"]
+                ]
+            ]
+        ]
+        try PropertyListSerialization.data(fromPropertyList: hotKeysPayload, format: .binary, options: 0)
+            .write(to: targetHotKeysPlist)
+
+        let symlinkHotKeysPlist = tempDir.appendingPathComponent("com.apple.symbolichotkeys.plist")
+        try FileManager.default.createSymbolicLink(at: symlinkHotKeysPlist, withDestinationURL: targetHotKeysPlist)
+
+        #expect(SymbolicHotKeysParser.loadEnabledHotKeys(fromPlistURL: symlinkHotKeysPlist).isEmpty)
+        #expect(SymbolicHotKeysParser.loadEnabledHotKeys(fromPlistURL: targetHotKeysPlist).count == 1)
+    }
 }

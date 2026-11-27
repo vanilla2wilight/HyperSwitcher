@@ -1354,4 +1354,114 @@ struct CoreEngineTests {
             #expect(workspace.openedFinderCustomPaths == ["~/Downloads"])
         }
     }
+
+    // MARK: Final Security, Privacy & Redundancy Audit Tests
+
+    @Test func keyModifiersSymbolTokensAndAbbreviateHomePath() {
+        #expect(KeyModifiers.hyper.symbolTokens == ["⌃", "⌥", "⇧", "⌘"])
+        #expect(KeyModifiers([.command, .control]).symbolTokens == ["⌃", "⌘"])
+        #expect(KeyModifiers().symbolTokens.isEmpty)
+
+        let home = NSHomeDirectory()
+        #expect(AppShortcutRule.abbreviateHomePath(home) == "~")
+        #expect(AppShortcutRule.abbreviateHomePath("\(home)/Downloads") == "~/Downloads")
+        #expect(AppShortcutRule.abbreviateHomePath("/Applications") == "/Applications")
+    }
+
+    @Test func resolvedDirectoryURLRejectsAppBundlesAndPackages() throws {
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("HyperSwitcherDirAudit-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        // Regular directory is accepted
+        let regularDir = tempDir.appendingPathComponent("Projects", isDirectory: true)
+        try FileManager.default.createDirectory(at: regularDir, withIntermediateDirectories: true)
+        #expect(SystemWorkspaceController.resolvedDirectoryURL(from: regularDir.path).path == regularDir.path)
+
+        // .app bundle directory is rejected -> falls back to homeURL
+        let fakeApp = tempDir.appendingPathComponent("Dummy.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeApp, withIntermediateDirectories: true)
+        #expect(SystemWorkspaceController.resolvedDirectoryURL(from: fakeApp.path).path == homeURL.path)
+
+        // Real system .app bundle is rejected -> falls back to homeURL
+        #expect(SystemWorkspaceController.resolvedDirectoryURL(from: AppShortcutRule.finderAppPath).path == homeURL.path)
+    }
+
+    @Test func resolvePhysicalHyperKeyStateEvaluatesSecureInputLazily() {
+        var secureChecks = 0
+        func checkSecureInput() -> Bool {
+            secureChecks += 1
+            return false
+        }
+
+        // Not evaluated on F18 event or when Hyper is not pressed
+        _ = EventTapService.resolvePhysicalHyperKeyState(
+            isF18Event: true,
+            isHyperPressed: true,
+            tapLocation: .cghidEventTap,
+            isSecureInputEnabled: checkSecureInput(),
+            sessionKeyStateProvider: { true }
+        )
+        #expect(secureChecks == 0)
+
+        _ = EventTapService.resolvePhysicalHyperKeyState(
+            isF18Event: false,
+            isHyperPressed: false,
+            tapLocation: .cghidEventTap,
+            isSecureInputEnabled: checkSecureInput(),
+            sessionKeyStateProvider: { true }
+        )
+        #expect(secureChecks == 0)
+
+        // Evaluated only when !isF18Event && isHyperPressed
+        let res = EventTapService.resolvePhysicalHyperKeyState(
+            isF18Event: false,
+            isHyperPressed: true,
+            tapLocation: .cghidEventTap,
+            isSecureInputEnabled: checkSecureInput(),
+            sessionKeyStateProvider: { true }
+        )
+        #expect(secureChecks == 1)
+        #expect(res == nil)
+    }
+
+    @Test @MainActor func configStoreRejectsSymlinkedConfigAndDirectory() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("HyperSwitcherSymlinkConfig-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let secretTarget = tempDir.appendingPathComponent("secret.json")
+        let customRule = AppShortcutRule(
+            appName: "SecretApp",
+            bundleIdentifier: "com.example.Secret",
+            appPath: "/Applications/Secret.app",
+            shortcut: KeyCombo(keyCode: 1, modifiers: .option)
+        )
+        let targetData = try JSONEncoder().encode(AppConfig(hyperKeyEnabled: false, rules: [customRule]))
+        try targetData.write(to: secretTarget)
+
+        // 1. Symlinked config file is not read or overwritten
+        let symlinkConfigURL = tempDir.appendingPathComponent("config.json")
+        try FileManager.default.createSymbolicLink(at: symlinkConfigURL, withDestinationURL: secretTarget)
+
+        let storeFromSymlink = ConfigStore(configURL: symlinkConfigURL)
+        #expect(storeFromSymlink.config.hyperKeyEnabled == true)
+        #expect(storeFromSymlink.config.rules.first?.bundleIdentifier == "com.apple.Safari")
+        let secretAfter = try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: secretTarget))
+        #expect(secretAfter.rules.first?.bundleIdentifier == "com.example.Secret")
+
+        // 2. Symlinked parent directory is not read or written
+        let realSubdir = tempDir.appendingPathComponent("realDir", isDirectory: true)
+        try FileManager.default.createDirectory(at: realSubdir, withIntermediateDirectories: true)
+        let symlinkDir = tempDir.appendingPathComponent("linkDir", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: symlinkDir, withDestinationURL: realSubdir)
+
+        let nestedURL = symlinkDir.appendingPathComponent("config.json")
+        let storeFromLinkDir = ConfigStore(configURL: nestedURL)
+        #expect(storeFromLinkDir.config.rules.first?.bundleIdentifier == "com.apple.Safari")
+        #expect(!FileManager.default.fileExists(atPath: realSubdir.appendingPathComponent("config.json").path))
+    }
 }

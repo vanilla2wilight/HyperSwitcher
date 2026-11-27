@@ -22,8 +22,6 @@ public struct CustomAppShortcut: Hashable, Sendable {
 }
 
 public enum AppShortcutsScanner: Sendable {
-    private static let maxPreferencePlistBytes = 2_097_152 // 2 MiB guard before reading plist
-
     private static let specialCharToKeyCode: [String: UInt16] = [
         " ": 49,
         "\t": 48,
@@ -422,20 +420,7 @@ public enum AppShortcutsScanner: Sendable {
     }
 
     private static func loadPropertyList(at url: URL) -> [String: Any]? {
-        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true,
-              let fileSize = values.fileSize,
-              fileSize >= 0,
-              fileSize <= maxPreferencePlistBytes else {
-            return nil
-        }
-
-        guard let data = try? Data(contentsOf: url),
-              data.count <= maxPreferencePlistBytes,
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
-            return nil
-        }
-        return plist
+        SafePlistLoader.loadDictionary(at: url)
     }
 
     private static func resolveAppName(forBundleIdentifier bundleID: String) -> String {

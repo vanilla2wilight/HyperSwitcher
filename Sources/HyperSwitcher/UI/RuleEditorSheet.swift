@@ -356,7 +356,7 @@ struct RuleEditorSheet: View {
         let trimmed = customTargetPath.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayText = trimmed.isEmpty
             ? "默认：个人主目录 (~)"
-            : abbreviatePath(trimmed)
+            : AppShortcutRule.abbreviateHomePath(trimmed)
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -542,17 +542,6 @@ struct RuleEditorSheet: View {
         }
     }
 
-    private func abbreviatePath(_ rawPath: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if rawPath == home {
-            return "~"
-        }
-        if rawPath.hasPrefix(home + "/") {
-            return "~" + String(rawPath.dropFirst(home.count))
-        }
-        return rawPath
-    }
-
     private func chooseFinderDirectory() {
         let panel = NSOpenPanel()
         panel.title = "选择访达打开的目录"
@@ -574,7 +563,7 @@ struct RuleEditorSheet: View {
         }
 
         if panel.runModal() == .OK, let url = panel.url {
-            customTargetPath = abbreviatePath(url.path)
+            customTargetPath = AppShortcutRule.abbreviateHomePath(url.path)
         }
     }
 
@@ -585,15 +574,27 @@ struct RuleEditorSheet: View {
             return
         }
 
-        let excludingID = editingRule?.id
-        conflicts = appState.detectConflicts(
-            for: combo,
-            excludingRuleID: excludingID,
-            includeLiveAppMenus: false
-        )
+        if let editingRule, editingRule.shortcut == combo {
+            conflicts = appState.conflicts(for: editingRule)
+        } else {
+            conflicts = []
+        }
 
+        let excludingID = editingRule?.id
         let existingRules = appState.rules
         conflictCheckTask = Task {
+            let fastConflicts = await Task.detached(priority: .userInitiated) {
+                ConflictDetector().detectConflicts(
+                    for: combo,
+                    existingRules: existingRules,
+                    excludingRuleID: excludingID,
+                    includeLiveAppMenus: false
+                )
+            }.value
+
+            guard !Task.isCancelled else { return }
+            conflicts = fastConflicts
+
             let fullConflicts = await Task.detached(priority: .userInitiated) {
                 ConflictDetector().detectConflicts(
                     for: combo,
@@ -604,9 +605,7 @@ struct RuleEditorSheet: View {
             }.value
 
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                conflicts = fullConflicts
-            }
+            conflicts = fullConflicts
         }
     }
 

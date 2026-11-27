@@ -31,10 +31,6 @@ public enum HidutilManager {
         }
     }
 
-    public static var didModifyMapping: Bool {
-        didModifyLock.withLock { $0 }
-    }
-
     @discardableResult
     public static func applyCapsLockToF18() -> Result<Void, Error> {
         let existing: [[String: UInt64]]
@@ -167,10 +163,13 @@ public enum HidutilManager {
         return json
     }
 
+    private static let maxOutputBytes = 1_048_576
+
     private static func runHidutil(arguments: [String]) -> Result<String, Error> {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")
         process.arguments = arguments
+        process.environment = ["PATH": "/usr/bin:/bin", "LANG": "C"]
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
@@ -194,14 +193,14 @@ public enum HidutilManager {
 
         pipeGroup.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+            let data = (try? stdoutPipe.fileHandleForReading.read(upToCount: maxOutputBytes)) ?? Data()
             pipeDataLock.withLock { $0.stdout = data }
             pipeGroup.leave()
         }
 
         pipeGroup.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            let data = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            let data = (try? stderrPipe.fileHandleForReading.read(upToCount: maxOutputBytes)) ?? Data()
             pipeDataLock.withLock { $0.stderr = data }
             pipeGroup.leave()
         }

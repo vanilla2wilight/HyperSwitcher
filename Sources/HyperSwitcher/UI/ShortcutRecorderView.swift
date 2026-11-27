@@ -36,7 +36,7 @@ struct ShortcutRecorderView: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             HStack(spacing: 3) {
-                                ForEach(modifierTokens(for: liveModifiers), id: \.self) { symbol in
+                                ForEach(liveModifiers.symbolTokens, id: \.self) { symbol in
                                     SculptedKeycapView(symbol: symbol, isPressed: true, isCompact: true)
                                 }
                                 Text("+ 键")
@@ -122,17 +122,12 @@ struct ShortcutRecorderView: View {
         }
     }
 
-    private func modifierTokens(for modifiers: KeyModifiers) -> [String] {
-        var result: [String] = []
-        if modifiers.contains(.control) { result.append("⌃") }
-        if modifiers.contains(.option) { result.append("⌥") }
-        if modifiers.contains(.shift) { result.append("⇧") }
-        if modifiers.contains(.command) { result.append("⌘") }
-        return result
-    }
-
     private func startRecording() {
         guard !isRecording else { return }
+        if let existingMonitor = localMonitor {
+            NSEvent.removeMonitor(existingMonitor)
+            localMonitor = nil
+        }
         isRecording = true
         liveModifiers = KeyModifiers(nsEventModifierFlags: NSEvent.modifierFlags)
         validationMessage = nil

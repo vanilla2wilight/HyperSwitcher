@@ -41,14 +41,6 @@ public protocol WorkspaceControlling {
 }
 
 public extension WorkspaceControlling {
-    func openApplication(at url: URL) {
-        openApplication(at: url, activates: true)
-    }
-
-    func openNewFinderWindow() {
-        openFinderWindow(customDirectoryPath: nil)
-    }
-
     func isWorkspaceCurrentlyTiled(
         primaryApp: RunningAppRepresentable,
         secondaryApp: RunningAppRepresentable,
@@ -145,12 +137,14 @@ public final class SystemWorkspaceController: WorkspaceControlling {
             return homeURL
         }
         let expanded = NSString(string: raw).expandingTildeInPath
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory),
-           isDirectory.boolValue {
-            return URL(fileURLWithPath: expanded, isDirectory: true)
+        let candidateURL = URL(fileURLWithPath: expanded)
+        guard let values = try? candidateURL.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isApplicationKey]),
+              values.isDirectory == true,
+              values.isPackage != true,
+              values.isApplication != true else {
+            return homeURL
         }
-        return homeURL
+        return URL(fileURLWithPath: expanded, isDirectory: true)
     }
 
     public func hasVisibleWindow(for app: RunningAppRepresentable) -> Bool {
@@ -221,17 +215,7 @@ public final class SystemWorkspaceController: WorkspaceControlling {
         }
 
         for window in axWindows {
-            var roleRef: CFTypeRef?
-            if AXUIElementCopyAttributeValue(window, kAXRoleAttribute as CFString, &roleRef) == .success,
-               let role = roleRef as? String,
-               role != (kAXWindowRole as String) {
-                continue
-            }
-
-            var subroleRef: CFTypeRef?
-            if AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleRef) == .success,
-               let subrole = subroleRef as? String,
-               subrole == "AXDesktopWindow" {
+            guard WindowTiler.isStandardWindow(window) else {
                 continue
             }
 

@@ -57,13 +57,13 @@ public final class EventTapService: @unchecked Sendable {
         isF18Event: Bool,
         isHyperPressed: Bool,
         tapLocation: CGEventTapLocation,
-        isSecureInputEnabled: Bool,
+        isSecureInputEnabled: @autoclosure () -> Bool,
         sessionKeyStateProvider: () -> Bool
     ) -> Bool? {
         guard !isF18Event && isHyperPressed else {
             return nil
         }
-        if isSecureInputEnabled {
+        if isSecureInputEnabled() {
             return false
         }
         if tapLocation == .cghidEventTap {
@@ -88,22 +88,12 @@ public final class EventTapService: @unchecked Sendable {
             return (enableDecision ?? modifierDecision, state.activeTapLocation, state.onHyperStateChanged)
         }
 
-        if result.decision?.hyperStateChanged == false {
-            cancelSecureInputWatchdog()
-        }
-        if let syntheticFlags = result.decision?.syntheticFlagsEventFlags {
-            postSyntheticFlagsChanged(
-                previousFlags: result.decision?.previousFlagsForSyntheticSequence,
-                targetFlags: syntheticFlags,
-                proxy: nil,
-                tapLocation: result.tapLocation
-            )
-        }
-        if let changed = result.decision?.hyperStateChanged, let callback = result.callback {
-            DispatchQueue.main.async {
-                callback(changed)
-            }
-        }
+        applyDecisionSideEffects(
+            result.decision,
+            proxy: nil,
+            tapLocation: result.tapLocation,
+            callback: result.callback
+        )
     }
 
     public func setRecordingMode(_ recording: Bool) {
@@ -123,19 +113,12 @@ public final class EventTapService: @unchecked Sendable {
             return (decision, state.activeTapLocation, state.onHyperStateChanged)
         }
 
-        if let syntheticFlags = result.resetDecision?.syntheticFlagsEventFlags {
-            postSyntheticFlagsChanged(
-                previousFlags: result.resetDecision?.previousFlagsForSyntheticSequence,
-                targetFlags: syntheticFlags,
-                proxy: nil,
-                tapLocation: result.tapLocation
-            )
-        }
-        if let changed = result.resetDecision?.hyperStateChanged, let callback = result.callback {
-            DispatchQueue.main.async {
-                callback(changed)
-            }
-        }
+        applyDecisionSideEffects(
+            result.resetDecision,
+            proxy: nil,
+            tapLocation: result.tapLocation,
+            callback: result.callback
+        )
     }
 
     @discardableResult
@@ -244,19 +227,12 @@ public final class EventTapService: @unchecked Sendable {
         if let source = extracted.source {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
         }
-        if let syntheticFlags = extracted.resetDecision?.syntheticFlagsEventFlags {
-            postSyntheticFlagsChanged(
-                previousFlags: extracted.resetDecision?.previousFlagsForSyntheticSequence,
-                targetFlags: syntheticFlags,
-                proxy: nil,
-                tapLocation: extracted.tapLocation
-            )
-        }
-        if let changed = extracted.resetDecision?.hyperStateChanged, let hyperCallback = extracted.hyperCallback {
-            DispatchQueue.main.async {
-                hyperCallback(changed)
-            }
-        }
+        applyDecisionSideEffects(
+            extracted.resetDecision,
+            proxy: nil,
+            tapLocation: extracted.tapLocation,
+            callback: extracted.hyperCallback
+        )
         if extracted.wasActive, let tapCallback = extracted.tapCallback {
             DispatchQueue.main.async {
                 tapCallback(false)
@@ -264,8 +240,37 @@ public final class EventTapService: @unchecked Sendable {
         }
     }
 
+    private func applyDecisionSideEffects(
+        _ decision: HyperKeyDecision?,
+        proxy: CGEventTapProxy?,
+        tapLocation: CGEventTapLocation,
+        callback: (@Sendable (Bool) -> Void)?
+    ) {
+        guard let decision else { return }
+        if let hyperChanged = decision.hyperStateChanged {
+            if hyperChanged {
+                startSecureInputWatchdog()
+            } else {
+                cancelSecureInputWatchdog()
+            }
+        }
+        if let syntheticFlags = decision.syntheticFlagsEventFlags {
+            postSyntheticFlagsChanged(
+                previousFlags: decision.previousFlagsForSyntheticSequence,
+                targetFlags: syntheticFlags,
+                proxy: proxy,
+                tapLocation: tapLocation
+            )
+        }
+        if let hyperChanged = decision.hyperStateChanged, let callback {
+            DispatchQueue.main.async {
+                callback(hyperChanged)
+            }
+        }
+    }
+
     private func startSecureInputWatchdog() {
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInteractive))
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
         timer.schedule(deadline: .now() + .milliseconds(250), repeating: .milliseconds(250))
         timer.setEventHandler { [weak self] in
             if IsSecureEventInputEnabled() {
@@ -328,19 +333,12 @@ public final class EventTapService: @unchecked Sendable {
             if let tapToReenable = disabledState.tap {
                 CGEvent.tapEnable(tap: tapToReenable, enable: true)
             }
-            if let syntheticFlags = disabledState.resetDecision?.syntheticFlagsEventFlags {
-                postSyntheticFlagsChanged(
-                    previousFlags: disabledState.resetDecision?.previousFlagsForSyntheticSequence,
-                    targetFlags: syntheticFlags,
-                    proxy: proxy,
-                    tapLocation: disabledState.tapLocation
-                )
-            }
-            if let changed = disabledState.resetDecision?.hyperStateChanged, let callback = disabledState.callback {
-                DispatchQueue.main.async {
-                    callback(changed)
-                }
-            }
+            applyDecisionSideEffects(
+                disabledState.resetDecision,
+                proxy: proxy,
+                tapLocation: disabledState.tapLocation,
+                callback: disabledState.callback
+            )
             return Unmanaged.passUnretained(event)
         }
 
@@ -349,15 +347,22 @@ public final class EventTapService: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
 
-        let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
-        let isAutorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        let (wasHyperPressed, currentTapLocation) = stateLock.withLock {
+            ($0.stateMachine.isHyperPressed, $0.activeTapLocation)
+        }
+        let isKeyboardEvent = (type == .keyDown || type == .keyUp || type == .flagsChanged)
+        if !isKeyboardEvent && !wasHyperPressed {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let keyCode: UInt16 = isKeyboardEvent
+            ? UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+            : 0
+        let isAutorepeat = isKeyboardEvent && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let flags = event.flags
 
         let isF18Event = (type == .keyDown || type == .keyUp) &&
             keyCode == KeyCodeCatalog.capsLockMappedF18KeyCode
-        let (wasHyperPressed, currentTapLocation) = stateLock.withLock {
-            ($0.stateMachine.isHyperPressed, $0.activeTapLocation)
-        }
         let isPhysicalHyperKeyDown = Self.resolvePhysicalHyperKeyState(
             isF18Event: isF18Event,
             isHyperPressed: wasHyperPressed,
@@ -400,28 +405,12 @@ public final class EventTapService: @unchecked Sendable {
             return (decision, state.activeTapLocation, matchedRule, state.onHyperStateChanged, state.onRuleTriggered)
         }
 
-        if let hyperChanged = outcome.decision.hyperStateChanged {
-            if hyperChanged {
-                startSecureInputWatchdog()
-            } else {
-                cancelSecureInputWatchdog()
-            }
-        }
-
-        if let syntheticFlags = outcome.decision.syntheticFlagsEventFlags {
-            postSyntheticFlagsChanged(
-                previousFlags: outcome.decision.previousFlagsForSyntheticSequence,
-                targetFlags: syntheticFlags,
-                proxy: proxy,
-                tapLocation: outcome.tapLocation
-            )
-        }
-
-        if let hyperChanged = outcome.decision.hyperStateChanged, let callback = outcome.onHyperStateChanged {
-            DispatchQueue.main.async {
-                callback(hyperChanged)
-            }
-        }
+        applyDecisionSideEffects(
+            outcome.decision,
+            proxy: proxy,
+            tapLocation: outcome.tapLocation,
+            callback: outcome.onHyperStateChanged
+        )
 
         if outcome.decision.consumeEvent {
             return nil

@@ -57,3 +57,25 @@ public struct ShortcutConflict: Identifiable, Hashable, Sendable {
         self.appName = appName
     }
 }
+
+internal enum SafePlistLoader: Sendable {
+    static let maxPlistBytes = 2_097_152 // 2 MiB
+
+    static func loadDictionary(at url: URL, maxBytes: Int = maxPlistBytes) -> [String: Any]? {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              values.isSymbolicLink != true,
+              let fileSize = values.fileSize,
+              fileSize >= 0,
+              fileSize <= maxBytes else {
+            return nil
+        }
+
+        guard let data = try? Data(contentsOf: url),
+              data.count <= maxBytes,
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            return nil
+        }
+        return plist
+    }
+}

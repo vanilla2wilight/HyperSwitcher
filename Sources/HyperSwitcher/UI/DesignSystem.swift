@@ -178,13 +178,7 @@ struct SculptedKeycapsRowView: View {
     var isPressed: Bool = false
 
     private var tokens: [String] {
-        var result: [String] = []
-        if combo.modifiers.contains(.control) { result.append("⌃") }
-        if combo.modifiers.contains(.option) { result.append("⌥") }
-        if combo.modifiers.contains(.shift) { result.append("⇧") }
-        if combo.modifiers.contains(.command) { result.append("⌘") }
-        result.append(combo.keyDisplayName)
-        return result
+        combo.modifiers.symbolTokens + [combo.keyDisplayName]
     }
 
     var body: some View {

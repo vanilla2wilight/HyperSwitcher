@@ -53,7 +53,6 @@ public final class AppState: ObservableObject {
             .store(in: &cancellables)
 
         wireEventTapCallbacks()
-        refreshAllRuleConflicts()
     }
 
     private func wireEventTapCallbacks() {
@@ -78,7 +77,9 @@ public final class AppState: ObservableObject {
 
     public func startServices() {
         if configStore.config.hyperKeyEnabled {
-            applyHidutilMappingAsync()
+            runHidutilMutationAsync(toastMessage: nil) {
+                HidutilManager.applyCapsLockToF18()
+            }
         } else {
             refreshHidutilStatusAsync()
         }
@@ -147,11 +148,15 @@ public final class AppState: ObservableObject {
         )
 
         if enabled {
-            applyHidutilMappingAsync()
+            runHidutilMutationAsync(toastMessage: nil) {
+                HidutilManager.applyCapsLockToF18()
+            }
             showToast("已开启 Caps Lock → Hyper 键映射")
         } else {
             isHyperPressed = false
-            restoreHidutilMappingAsync(toastMessage: "已关闭 Hyper 键并恢复默认 Caps Lock")
+            runHidutilMutationAsync(toastMessage: "已关闭 Hyper 键并恢复默认 Caps Lock") {
+                HidutilManager.restoreDefaultMapping()
+            }
         }
     }
 
@@ -192,18 +197,9 @@ public final class AppState: ObservableObject {
             refreshHidutilStatusAsync()
             return
         }
-        applyHidutilMappingAsync()
-    }
-
-    public func restoreHidutilMapping() {
-        configStore.setHyperKeyEnabled(false)
-        eventTapService.updateConfig(
-            hyperKeyEnabled: false,
-            hyperModifiers: configStore.config.hyperModifiers,
-            rules: configStore.config.rules
-        )
-        isHyperPressed = false
-        restoreHidutilMappingAsync(toastMessage: "已恢复 Caps Lock 默认映射")
+        runHidutilMutationAsync(toastMessage: nil) {
+            HidutilManager.applyCapsLockToF18()
+        }
     }
 
     private func refreshHidutilStatusAsync() {
@@ -217,11 +213,14 @@ public final class AppState: ObservableObject {
         }
     }
 
-    private func applyHidutilMappingAsync() {
+    private func runHidutilMutationAsync(
+        toastMessage: String?,
+        operation: @escaping @Sendable () -> Result<Void, Error>
+    ) {
         hidutilTask?.cancel()
         hidutilTask = Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
-                let result = HidutilManager.applyCapsLockToF18()
+                let result = operation()
                 let active = HidutilManager.isCapsLockMappedToF18()
                 return (result, active)
             }.value
@@ -230,27 +229,9 @@ public final class AppState: ObservableObject {
             case .success:
                 self?.hidutilErrorMessage = nil
                 self?.isHidutilActive = outcome.1
-            case .failure(let error):
-                self?.hidutilErrorMessage = error.localizedDescription
-                self?.isHidutilActive = outcome.1
-            }
-        }
-    }
-
-    private func restoreHidutilMappingAsync(toastMessage: String) {
-        hidutilTask?.cancel()
-        hidutilTask = Task { [weak self] in
-            let outcome = await Task.detached(priority: .userInitiated) {
-                let result = HidutilManager.restoreDefaultMapping()
-                let active = HidutilManager.isCapsLockMappedToF18()
-                return (result, active)
-            }.value
-            guard !Task.isCancelled else { return }
-            switch outcome.0 {
-            case .success:
-                self?.hidutilErrorMessage = nil
-                self?.isHidutilActive = outcome.1
-                self?.showToast(toastMessage)
+                if let toastMessage {
+                    self?.showToast(toastMessage)
+                }
             case .failure(let error):
                 self?.hidutilErrorMessage = error.localizedDescription
                 self?.isHidutilActive = outcome.1

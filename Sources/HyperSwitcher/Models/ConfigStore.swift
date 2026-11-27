@@ -99,8 +99,18 @@ public final class ConfigStore: ObservableObject {
         return nil
     }
 
+    private static func isSymbolicLink(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey]) else {
+            return false
+        }
+        return values.isSymbolicLink == true
+    }
+
     private static func loadConfig(from url: URL) -> AppConfig? {
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        let directory = url.deletingLastPathComponent()
+        guard !isSymbolicLink(directory),
+              FileManager.default.fileExists(atPath: url.path),
+              !isSymbolicLink(url) else {
             return nil
         }
         do {
@@ -122,11 +132,18 @@ public final class ConfigStore: ObservableObject {
     public func save() {
         do {
             let directory = configURL.deletingLastPathComponent()
+            if Self.isSymbolicLink(directory) {
+                return
+            }
             try FileManager.default.createDirectory(
                 at: directory,
                 withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700]
             )
+            if Self.isSymbolicLink(directory) ||
+                (FileManager.default.fileExists(atPath: configURL.path) && Self.isSymbolicLink(configURL)) {
+                return
+            }
             try? FileManager.default.setAttributes(
                 [.posixPermissions: 0o700],
                 ofItemAtPath: directory.path
