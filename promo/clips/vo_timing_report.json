@@ -1,0 +1,37 @@
+[
+  {
+    "id": "vo_01",
+    "start": 0.35,
+    "max_dur": 4.25,
+    "text": "唤醒闲置的 Caps Lock，变身原生超级组合键。",
+    "actual_dur": 3.827
+  },
+  {
+    "id": "vo_02",
+    "start": 5.35,
+    "max_dur": 4.75,
+    "text": "三至四键自由定制，雕塑键帽与状态栏实时联动。",
+    "actual_dur": 4.43
+  },
+  {
+    "id": "vo_03",
+    "start": 10.8,
+    "max_dur": 5.3,
+    "text": "单键三态秒切应用，双应用工作区一键分屏与隐藏。",
+    "actual_dur": 4.426
+  },
+  {
+    "id": "vo_04",
+    "start": 16.8,
+    "max_dur": 4.3,
+    "text": "内置四层实时冲突检测，稳妥避开系统热键。",
+    "actual_dur": 3.944
+  },
+  {
+    "id": "vo_05",
+    "start": 21.8,
+    "max_dur": 3.75,
+    "text": "HyperSwitcher，零驱动，轻量原生，免费开源。",
+    "actual_dur": 3.69
+  }
+]
