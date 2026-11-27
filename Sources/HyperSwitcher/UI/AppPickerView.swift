@@ -339,10 +339,20 @@ struct AppPickerView: View {
         }
     }
 
-    private func selectedIndex(for app: InstalledAppInfo) -> Int? {
-        selectedApps.firstIndex {
-            $0.bundleIdentifier == app.bundleIdentifier && $0.path == app.path
+    internal static func indexOfSelectedApp(
+        _ app: InstalledAppInfo,
+        in selectedApps: [InstalledAppInfo]
+    ) -> Int? {
+        selectedApps.firstIndex { existing in
+            if !app.bundleIdentifier.isEmpty && !existing.bundleIdentifier.isEmpty {
+                return existing.bundleIdentifier == app.bundleIdentifier
+            }
+            return existing.path == app.path
         }
+    }
+
+    private func selectedIndex(for app: InstalledAppInfo) -> Int? {
+        Self.indexOfSelectedApp(app, in: selectedApps)
     }
 
     private func appRow(_ app: InstalledAppInfo) -> some View {
@@ -413,15 +423,17 @@ struct AppPickerView: View {
 
         if panel.runModal() == .OK, let url = panel.url,
            let info = AppCatalogScanner.appInfo(at: url) {
-            if !apps.contains(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
+            if let existingCatalogIdx = apps.firstIndex(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
+                apps[existingCatalogIdx] = info
+            } else {
                 apps.insert(info, at: 0)
             }
-            if selectedIndex(for: info) == nil {
-                if selectedApps.count < maxSelectionCount {
-                    selectedApps.append(info)
-                } else if !selectedApps.isEmpty {
-                    selectedApps[selectedApps.count - 1] = info
-                }
+            if let existingSelectedIdx = selectedIndex(for: info) {
+                selectedApps[existingSelectedIdx] = info
+            } else if selectedApps.count < maxSelectionCount {
+                selectedApps.append(info)
+            } else if !selectedApps.isEmpty {
+                selectedApps[selectedApps.count - 1] = info
             }
         }
     }

@@ -77,13 +77,17 @@ public final class EventTapService: @unchecked Sendable {
         hyperModifiers: KeyModifiers = .hyper,
         rules: [AppShortcutRule]
     ) {
+        let physicalFlags = hyperKeyEnabled ? CGEventFlags() : CGEventSource.flagsState(.hidSystemState)
         let result: (
             decision: HyperKeyDecision?,
             tapLocation: CGEventTapLocation,
             callback: (@Sendable (Bool) -> Void)?
         ) = stateLock.withLock { state in
             state.rules = rules
-            let enableDecision = state.stateMachine.setHyperKeyEnabled(hyperKeyEnabled)
+            let enableDecision = state.stateMachine.setHyperKeyEnabled(
+                hyperKeyEnabled,
+                currentPhysicalFlags: physicalFlags
+            )
             let modifierDecision = state.stateMachine.setHyperModifiers(hyperModifiers)
             return (enableDecision ?? modifierDecision, state.activeTapLocation, state.onHyperStateChanged)
         }
@@ -104,12 +108,13 @@ public final class EventTapService: @unchecked Sendable {
 
     public func resetHyperState() {
         cancelSecureInputWatchdog()
+        let physicalFlags = CGEventSource.flagsState(.hidSystemState)
         let result: (
             resetDecision: HyperKeyDecision?,
             tapLocation: CGEventTapLocation,
             callback: (@Sendable (Bool) -> Void)?
         ) = stateLock.withLock { state in
-            let decision = state.stateMachine.reset()
+            let decision = state.stateMachine.reset(currentPhysicalFlags: physicalFlags)
             return (decision, state.activeTapLocation, state.onHyperStateChanged)
         }
 
@@ -200,6 +205,7 @@ public final class EventTapService: @unchecked Sendable {
 
     public func stop() {
         cancelSecureInputWatchdog()
+        let physicalFlags = CGEventSource.flagsState(.hidSystemState)
         let extracted = stateLock.withLock { state -> (
             tap: CFMachPort?,
             source: CFRunLoopSource?,
@@ -216,7 +222,7 @@ public final class EventTapService: @unchecked Sendable {
             state.eventTap = nil
             state.runLoopSource = nil
             state.isActive = false
-            let resetDecision = state.stateMachine.reset()
+            let resetDecision = state.stateMachine.reset(currentPhysicalFlags: physicalFlags)
             return (tap, source, tapLocation, resetDecision, state.onHyperStateChanged, state.onTapStatusChanged, wasActive)
         }
 
@@ -320,13 +326,14 @@ public final class EventTapService: @unchecked Sendable {
     ) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             cancelSecureInputWatchdog()
+            let physicalFlags = CGEventSource.flagsState(.hidSystemState)
             let disabledState = stateLock.withLock { state -> (
                 tap: CFMachPort?,
                 tapLocation: CGEventTapLocation,
                 resetDecision: HyperKeyDecision?,
                 callback: (@Sendable (Bool) -> Void)?
             ) in
-                let resetDecision = state.stateMachine.reset()
+                let resetDecision = state.stateMachine.reset(currentPhysicalFlags: physicalFlags)
                 return (state.eventTap, state.activeTapLocation, resetDecision, state.onHyperStateChanged)
             }
 

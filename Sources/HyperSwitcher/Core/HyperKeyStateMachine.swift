@@ -137,10 +137,10 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
         return steps
     }
 
-    public func setHyperKeyEnabled(_ enabled: Bool) -> HyperKeyDecision? {
+    public func setHyperKeyEnabled(_ enabled: Bool, currentPhysicalFlags: CGEventFlags = []) -> HyperKeyDecision? {
         hyperKeyEnabled = enabled
         if !enabled && isHyperPressed {
-            return reset()
+            return reset(currentPhysicalFlags: currentPhysicalFlags)
         }
         return nil
     }
@@ -166,7 +166,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
         )
     }
 
-    public func reset() -> HyperKeyDecision? {
+    public func reset(currentPhysicalFlags: CGEventFlags = []) -> HyperKeyDecision? {
         guard isHyperPressed else {
             injectedFlags = []
             return nil
@@ -174,13 +174,18 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
         let previousInjected = injectedFlags
         isHyperPressed = false
         injectedFlags = []
+        let sanitizedPhysical = currentPhysicalFlags.intersection(Self.preservedModifierFlags)
+        let releasedFlags = Self.reconcileReleasedFlags(
+            sanitizedPhysical.subtracting(previousInjected)
+        )
+        let previousSequenceStart = sanitizedPhysical.union(previousInjected)
         return HyperKeyDecision(
             consumeEvent: false,
             modifiedFlags: nil,
-            previousFlagsForSyntheticSequence: previousInjected,
-            syntheticFlagsEventFlags: CGEventFlags(),
+            previousFlagsForSyntheticSequence: previousSequenceStart,
+            syntheticFlagsEventFlags: releasedFlags,
             hyperStateChanged: false,
-            effectiveModifiersForShortcutMatching: []
+            effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: releasedFlags)
         )
     }
 

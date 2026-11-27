@@ -8,7 +8,12 @@ public enum HidutilManager {
     public static let srcKey = "HIDKeyboardModifierMappingSrc"
     public static let dstKey = "HIDKeyboardModifierMappingDst"
 
-    private static let didModifyLock = OSAllocatedUnfairLock(initialState: false)
+    private struct ModificationState: Sendable {
+        var didModify: Bool = false
+        var previousCapsLockDst: UInt64? = nil
+    }
+
+    private static let stateLock = OSAllocatedUnfairLock(initialState: ModificationState())
     private static let commandTimeoutSeconds: TimeInterval = 2.0
 
     public enum HidutilError: LocalizedError, Sendable {
@@ -41,19 +46,28 @@ public enum HidutilManager {
             return .failure(error)
         }
 
+        let priorNonF18Dst = existing.first {
+            $0[srcKey] == capsLockHIDUsage && $0[dstKey] != f18HIDUsage
+        }?[dstKey]
+
         let merged = mergeCapsLockMapping(into: existing)
         guard let payload = encodeUserKeyMappingPayload(merged) else {
             return .failure(HidutilError.serializationFailed)
         }
 
         return runHidutil(arguments: ["property", "--set", payload]).map { _ in
-            didModifyLock.withLock { $0 = true }
+            stateLock.withLock { state in
+                if !state.didModify {
+                    state.previousCapsLockDst = priorNonF18Dst
+                }
+                state.didModify = true
+            }
         }
     }
 
     @discardableResult
     public static func restoreDefaultMapping() -> Result<Void, Error> {
-        let modifiedByUs = didModifyLock.withLock { $0 }
+        let snapshot = stateLock.withLock { $0 }
         let existingOutputResult = runHidutil(arguments: ["property", "--get", "UserKeyMapping"])
 
         let existing: [[String: UInt64]]
@@ -61,25 +75,52 @@ public enum HidutilManager {
         case let .success(output):
             existing = parseExistingMappings(output: output)
         case let .failure(error):
-            if !modifiedByUs {
+            if !snapshot.didModify {
                 return .success(())
             }
             return .failure(error)
         }
 
-        let hasCapsLockMapping = existing.contains { $0[srcKey] == capsLockHIDUsage }
-        if !modifiedByUs && !hasCapsLockMapping {
+        guard let remaining = planRestoreMappings(
+            existing: existing,
+            modifiedByUs: snapshot.didModify,
+            previousCapsLockDst: snapshot.previousCapsLockDst
+        ) else {
             return .success(())
         }
 
-        let remaining = removeCapsLockMapping(from: existing)
         guard let payload = encodeUserKeyMappingPayload(remaining) else {
             return .failure(HidutilError.serializationFailed)
         }
 
         return runHidutil(arguments: ["property", "--set", payload]).map { _ in
-            didModifyLock.withLock { $0 = false }
+            stateLock.withLock { state in
+                state.didModify = false
+                state.previousCapsLockDst = nil
+            }
         }
+    }
+
+    public static func planRestoreMappings(
+        existing: [[String: UInt64]],
+        modifiedByUs: Bool,
+        previousCapsLockDst: UInt64? = nil
+    ) -> [[String: UInt64]]? {
+        let hasCapsLockToF18 = existing.contains {
+            $0[srcKey] == capsLockHIDUsage && $0[dstKey] == f18HIDUsage
+        }
+        if !modifiedByUs && !hasCapsLockToF18 {
+            return nil
+        }
+
+        var filtered = existing.filter {
+            !($0[srcKey] == capsLockHIDUsage && $0[dstKey] == f18HIDUsage)
+        }
+        if modifiedByUs, let previousDst = previousCapsLockDst, previousDst != f18HIDUsage {
+            filtered.removeAll { $0[srcKey] == capsLockHIDUsage }
+            filtered.append([srcKey: capsLockHIDUsage, dstKey: previousDst])
+        }
+        return filtered
     }
 
     public static func isCapsLockMappedToF18() -> Bool {

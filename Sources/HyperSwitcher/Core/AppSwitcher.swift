@@ -341,7 +341,8 @@ public final class AppSwitcherCore {
     }
 
     public func toggleApplication(rule: AppShortcutRule) {
-        if let secondary = rule.secondaryApp {
+        if let secondary = rule.secondaryApp,
+           secondary.bundleIdentifier != rule.bundleIdentifier {
             toggleWorkspace(rule: rule, secondary: secondary)
             return
         }

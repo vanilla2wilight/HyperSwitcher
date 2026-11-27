@@ -1464,4 +1464,117 @@ struct CoreEngineTests {
         #expect(storeFromLinkDir.config.rules.first?.bundleIdentifier == "com.apple.Safari")
         #expect(!FileManager.default.fileExists(atPath: realSubdir.appendingPathComponent("config.json").path))
     }
+
+    @Test func hidutilPlanRestoreMappingsPreservesCustomCapsLockAndRestoresPrior() {
+        let escUsage: UInt64 = 0x700000029
+        let graveUsage: UInt64 = 0x700000035
+
+        // 1. Not modified by us + user has custom CapsLock -> Escape: must return nil (no-op)
+        let userCustomCapsLock: [[String: UInt64]] = [
+            [HidutilManager.srcKey: HidutilManager.capsLockHIDUsage, HidutilManager.dstKey: escUsage],
+            [HidutilManager.srcKey: escUsage, HidutilManager.dstKey: graveUsage]
+        ]
+        #expect(
+            HidutilManager.planRestoreMappings(
+                existing: userCustomCapsLock,
+                modifiedByUs: false,
+                previousCapsLockDst: nil
+            ) == nil
+        )
+
+        // 2. Not modified in this session, but crashed session left CapsLock -> F18: cleans up F18 while keeping Esc -> Grave
+        let leftoverF18: [[String: UInt64]] = [
+            [HidutilManager.srcKey: escUsage, HidutilManager.dstKey: graveUsage],
+            [HidutilManager.srcKey: HidutilManager.capsLockHIDUsage, HidutilManager.dstKey: HidutilManager.f18HIDUsage]
+        ]
+        let cleaned = HidutilManager.planRestoreMappings(
+            existing: leftoverF18,
+            modifiedByUs: false,
+            previousCapsLockDst: nil
+        )
+        #expect(cleaned?.count == 1)
+        #expect(cleaned?.first?[HidutilManager.srcKey] == escUsage)
+        #expect(cleaned?.first?[HidutilManager.dstKey] == graveUsage)
+
+        // 3. Modified by us when user previously had CapsLock -> Escape: restores CapsLock -> Escape
+        let restoredPrior = HidutilManager.planRestoreMappings(
+            existing: leftoverF18,
+            modifiedByUs: true,
+            previousCapsLockDst: escUsage
+        )
+        #expect(restoredPrior?.count == 2)
+        #expect(restoredPrior?.contains {
+            $0[HidutilManager.srcKey] == HidutilManager.capsLockHIDUsage &&
+            $0[HidutilManager.dstKey] == escUsage
+        } == true)
+    }
+
+    @Test func hyperKeyStateMachineResetPreservesPhysicalRightModifiers() {
+        let sm = HyperKeyStateMachine(hyperKeyEnabled: true)
+        let rightShiftFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERSHIFTKEYMASK))
+        let rightCommandFlag = CGEventFlags(rawValue: UInt64(NX_DEVICERCMDKEYMASK))
+
+        _ = sm.processEvent(type: .keyDown, keyCode: 79, flags: [], isAutorepeat: false, userData: 0)
+        #expect(sm.isHyperPressed)
+
+        let currentHardwareFlags = HyperKeyStateMachine.hyperCGFlags.union([.maskShift, rightShiftFlag, .maskSecondaryFn])
+        let resetDecision = sm.reset(currentPhysicalFlags: currentHardwareFlags)
+        #expect(!sm.isHyperPressed)
+        #expect(resetDecision?.hyperStateChanged == false)
+        #expect(resetDecision?.syntheticFlagsEventFlags == [.maskShift, rightShiftFlag])
+        #expect(resetDecision?.effectiveModifiersForShortcutMatching == [.shift])
+
+        // Also verify setHyperKeyEnabled(false, currentPhysicalFlags:) preserves physical Right Command
+        _ = sm.processEvent(type: .keyDown, keyCode: 79, flags: [], isAutorepeat: false, userData: 0)
+        let disableDecision = sm.setHyperKeyEnabled(
+            false,
+            currentPhysicalFlags: HyperKeyStateMachine.hyperCGFlags.union([.maskCommand, rightCommandFlag])
+        )
+        #expect(disableDecision?.syntheticFlagsEventFlags == [.maskCommand, rightCommandFlag])
+        #expect(disableDecision?.effectiveModifiersForShortcutMatching == [.command])
+    }
+
+    @Test func appPickerDeduplicatesByBundleIdentifierAndWorkspaceIgnoresSelfPairing() {
+        let safariPrimary = InstalledAppInfo(
+            name: "Safari",
+            bundleIdentifier: "com.apple.Safari",
+            path: "/Applications/Safari.app"
+        )
+        let safariDuplicateCopy = InstalledAppInfo(
+            name: "Safari Copy",
+            bundleIdentifier: "com.apple.Safari",
+            path: "/Users/test/Applications/Safari.app"
+        )
+        let notesApp = InstalledAppInfo(
+            name: "Notes",
+            bundleIdentifier: "com.apple.Notes",
+            path: "/System/Applications/Notes.app"
+        )
+
+        #expect(AppPickerView.indexOfSelectedApp(safariDuplicateCopy, in: [safariPrimary, notesApp]) == 0)
+
+        let workspace = MockWorkspace()
+        let runningSafari = MockRunningApp(bundleIdentifier: "com.apple.Safari", processIdentifier: 100, isHidden: false, isActive: true)
+        workspace.appsByBundleID["com.apple.Safari"] = [runningSafari]
+        workspace.frontmostApplication = runningSafari
+
+        let selfPairedRule = AppShortcutRule(
+            appName: "Safari",
+            bundleIdentifier: "com.apple.Safari",
+            appPath: "/Applications/Safari.app",
+            shortcut: KeyCombo(keyCode: 1, modifiers: .option),
+            secondaryApp: SecondaryAppTarget(
+                appName: "Safari Copy",
+                bundleIdentifier: "com.apple.Safari",
+                appPath: "/Users/test/Applications/Safari.app"
+            ),
+            splitLayout: .leftRight,
+            splitRatio: 0.5
+        )
+
+        let switcher = AppSwitcherCore(workspace: workspace)
+        switcher.toggleApplication(rule: selfPairedRule)
+        #expect(workspace.arrangedWorkspaces.isEmpty)
+        #expect(runningSafari.hideCallCount == 1)
+    }
 }
