@@ -197,6 +197,7 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
     public var appPath: String
     public var shortcut: KeyCombo
     public var isEnabled: Bool
+    public var customTargetPath: String?
 
     public init(
         id: UUID = UUID(),
@@ -204,7 +205,8 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
         bundleIdentifier: String,
         appPath: String,
         shortcut: KeyCombo,
-        isEnabled: Bool = true
+        isEnabled: Bool = true,
+        customTargetPath: String? = nil
     ) {
         self.id = id
         self.appName = appName
@@ -212,6 +214,27 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
         self.appPath = appPath
         self.shortcut = shortcut
         self.isEnabled = isEnabled
+        self.customTargetPath = customTargetPath
+    }
+
+    public var isFinder: Bool {
+        bundleIdentifier == Self.finderBundleIdentifier
+    }
+
+    public var displayTargetFolder: String? {
+        guard let raw = customTargetPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        let homePath = FileManager.default.homeDirectoryForCurrentUser.path
+        if raw == homePath {
+            return "~"
+        }
+        let homePrefix = homePath.hasSuffix("/") ? homePath : homePath + "/"
+        if raw.hasPrefix(homePrefix) {
+            return "~/" + String(raw.dropFirst(homePrefix.count))
+        }
+        return raw
     }
 
     public static func defaultSafariRule() -> AppShortcutRule {

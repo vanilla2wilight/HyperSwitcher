@@ -5,6 +5,7 @@ import IOKit.hidsystem
 public struct HyperKeyDecision: Equatable, Sendable {
     public let consumeEvent: Bool
     public let modifiedFlags: CGEventFlags?
+    public let previousFlagsForSyntheticSequence: CGEventFlags?
     public let syntheticFlagsEventFlags: CGEventFlags?
     public let hyperStateChanged: Bool?
     public let effectiveModifiersForShortcutMatching: KeyModifiers
@@ -12,12 +13,14 @@ public struct HyperKeyDecision: Equatable, Sendable {
     public init(
         consumeEvent: Bool,
         modifiedFlags: CGEventFlags? = nil,
+        previousFlagsForSyntheticSequence: CGEventFlags? = nil,
         syntheticFlagsEventFlags: CGEventFlags? = nil,
         hyperStateChanged: Bool? = nil,
         effectiveModifiersForShortcutMatching: KeyModifiers = []
     ) {
         self.consumeEvent = consumeEvent
         self.modifiedFlags = modifiedFlags
+        self.previousFlagsForSyntheticSequence = previousFlagsForSyntheticSequence
         self.syntheticFlagsEventFlags = syntheticFlagsEventFlags
         self.hyperStateChanged = hyperStateChanged
         self.effectiveModifiersForShortcutMatching = effectiveModifiersForShortcutMatching
@@ -51,12 +54,65 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
     public static let hyperCGFlags: CGEventFlags = hyperModifierFlags.union(hyperLeftDeviceFlags)
     public static let preservedModifierFlags: CGEventFlags = standardModifierFlags.union(allDeviceModifierFlags)
 
+    private static let leftModifierSequence: [(keyCode: Int64, flag: CGEventFlags, deviceMask: CGEventFlags)] = [
+        (55, .maskCommand, CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK))),
+        (58, .maskAlternate, CGEventFlags(rawValue: UInt64(NX_DEVICELALTKEYMASK))),
+        (56, .maskShift, CGEventFlags(rawValue: UInt64(NX_DEVICELSHIFTKEYMASK))),
+        (59, .maskControl, CGEventFlags(rawValue: UInt64(NX_DEVICELCTLKEYMASK)))
+    ]
+
     public private(set) var hyperKeyEnabled: Bool
     public private(set) var isHyperPressed: Bool = false
     private var injectedFlags: CGEventFlags = []
 
     public init(hyperKeyEnabled: Bool = true) {
         self.hyperKeyEnabled = hyperKeyEnabled
+    }
+
+    public static func syntheticModifierSteps(
+        from previousFlags: CGEventFlags,
+        to targetFlags: CGEventFlags
+    ) -> [(keyCode: Int64, flags: CGEventFlags)] {
+        let start = previousFlags.intersection(Self.preservedModifierFlags)
+        let end = targetFlags.intersection(Self.preservedModifierFlags)
+        var current = start
+        var steps: [(keyCode: Int64, flags: CGEventFlags)] = []
+
+        // 1. Press additions in order: Command (55) -> Option (58) -> Shift (56) -> Control (59)
+        for item in leftModifierSequence {
+            let needsFlag = end.contains(item.flag) && !current.contains(item.flag)
+            let needsDevice = end.contains(item.deviceMask) && !current.contains(item.deviceMask)
+            if needsFlag || needsDevice {
+                if end.contains(item.flag) {
+                    current.insert(item.flag)
+                }
+                if end.contains(item.deviceMask) {
+                    current.insert(item.deviceMask)
+                }
+                steps.append((keyCode: item.keyCode, flags: current))
+            }
+        }
+
+        // 2. Release removals in reverse order: Control (59) -> Shift (56) -> Option (58) -> Command (55)
+        for item in leftModifierSequence.reversed() {
+            let dropsFlag = current.contains(item.flag) && !end.contains(item.flag)
+            let dropsDevice = current.contains(item.deviceMask) && !end.contains(item.deviceMask)
+            if dropsFlag || dropsDevice {
+                if !end.contains(item.flag) {
+                    current.remove(item.flag)
+                }
+                if !end.contains(item.deviceMask) {
+                    current.remove(item.deviceMask)
+                }
+                steps.append((keyCode: item.keyCode, flags: current))
+            }
+        }
+
+        if steps.isEmpty || steps.last?.flags != end {
+            steps.append((keyCode: 55, flags: end))
+        }
+
+        return steps
     }
 
     public func setHyperKeyEnabled(_ enabled: Bool) -> HyperKeyDecision? {
@@ -72,11 +128,13 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             injectedFlags = []
             return nil
         }
+        let previousInjected = injectedFlags
         isHyperPressed = false
         injectedFlags = []
         return HyperKeyDecision(
             consumeEvent: false,
             modifiedFlags: nil,
+            previousFlagsForSyntheticSequence: previousInjected,
             syntheticFlagsEventFlags: CGEventFlags(),
             hyperStateChanged: false,
             effectiveModifiersForShortcutMatching: []
@@ -122,6 +180,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
                     return HyperKeyDecision(
                         consumeEvent: true,
                         modifiedFlags: nil,
+                        previousFlagsForSyntheticSequence: baseModifierFlags,
                         syntheticFlagsEventFlags: combinedFlags,
                         hyperStateChanged: true,
                         effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: combinedFlags)
@@ -141,6 +200,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
                     return HyperKeyDecision(
                         consumeEvent: true,
                         modifiedFlags: nil,
+                        previousFlagsForSyntheticSequence: baseModifierFlags,
                         syntheticFlagsEventFlags: releasedFlags,
                         hyperStateChanged: false,
                         effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: releasedFlags)
@@ -158,14 +218,16 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             let previousInjected = injectedFlags
             isHyperPressed = false
             injectedFlags = []
+            let sanitizedFlags = flags.intersection(Self.preservedModifierFlags)
             let syntheticReleaseFlags = Self.reconcileReleasedFlags(
-                flags.intersection(Self.preservedModifierFlags).subtracting(previousInjected)
+                sanitizedFlags.subtracting(previousInjected)
             )
             let cleanedEventFlags = Self.reconcileReleasedFlags(flags.subtracting(previousInjected))
             let updatedFlags: CGEventFlags? = (cleanedEventFlags == flags) ? nil : cleanedEventFlags
             return HyperKeyDecision(
                 consumeEvent: false,
                 modifiedFlags: updatedFlags,
+                previousFlagsForSyntheticSequence: sanitizedFlags,
                 syntheticFlagsEventFlags: syntheticReleaseFlags,
                 hyperStateChanged: false,
                 effectiveModifiersForShortcutMatching: KeyModifiers(cgEventFlags: syntheticReleaseFlags)

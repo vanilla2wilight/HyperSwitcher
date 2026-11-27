@@ -24,8 +24,14 @@ public protocol WorkspaceControlling {
     func applicationURL(forBundleIdentifier bundleIdentifier: String, fallbackPath: String) -> URL?
     func hasVisibleWindow(for app: RunningAppRepresentable) -> Bool
     func openApplication(at url: URL)
-    func openNewFinderWindow()
+    func openFinderWindow(customDirectoryPath: String?)
     func hideFinderWindowsFallback(for app: RunningAppRepresentable)
+}
+
+public extension WorkspaceControlling {
+    func openNewFinderWindow() {
+        openFinderWindow(customDirectoryPath: nil)
+    }
 }
 
 public final class SystemRunningApp: RunningAppRepresentable {
@@ -98,6 +104,21 @@ public final class SystemWorkspaceController: WorkspaceControlling {
         return bundleID == expectedBundleIdentifier
     }
 
+    public static func resolvedDirectoryURL(from customPath: String?) -> URL {
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        guard let raw = customPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return homeURL
+        }
+        let expanded = NSString(string: raw).expandingTildeInPath
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory),
+           isDirectory.boolValue {
+            return URL(fileURLWithPath: expanded, isDirectory: true)
+        }
+        return homeURL
+    }
+
     public func hasVisibleWindow(for app: RunningAppRepresentable) -> Bool {
         let pid = app.processIdentifier
         guard pid > 0 else { return false }
@@ -132,43 +153,48 @@ public final class SystemWorkspaceController: WorkspaceControlling {
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in }
     }
 
-    public func openNewFinderWindow() {
-        let finderApp = NSRunningApplication
-            .runningApplications(withBundleIdentifier: AppShortcutRule.finderBundleIdentifier)
-            .first { !$0.isTerminated }
+    public func openFinderWindow(customDirectoryPath: String?) {
+        let trimmedCustom = customDirectoryPath?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasCustomPath = !(trimmedCustom?.isEmpty ?? true)
 
-        if AXIsProcessTrusted(), let finderApp {
-            let axApp = AXUIElementCreateApplication(finderApp.processIdentifier)
-            var windowsRef: CFTypeRef?
-            let result = AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef)
-            if result == .success, let axWindows = windowsRef as? [AXUIElement] {
-                var unminimizedAny = false
-                for window in axWindows {
-                    var minimizedRef: CFTypeRef?
-                    if AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimizedRef) == .success,
-                       (minimizedRef as? Bool) == true || (minimizedRef as? NSNumber)?.boolValue == true {
-                        if AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success {
-                            unminimizedAny = true
+        if !hasCustomPath {
+            let finderApp = NSRunningApplication
+                .runningApplications(withBundleIdentifier: AppShortcutRule.finderBundleIdentifier)
+                .first { !$0.isTerminated }
+
+            if AXIsProcessTrusted(), let finderApp {
+                let axApp = AXUIElementCreateApplication(finderApp.processIdentifier)
+                var windowsRef: CFTypeRef?
+                let result = AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef)
+                if result == .success, let axWindows = windowsRef as? [AXUIElement] {
+                    var unminimizedAny = false
+                    for window in axWindows {
+                        var minimizedRef: CFTypeRef?
+                        if AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimizedRef) == .success,
+                           (minimizedRef as? Bool) == true || (minimizedRef as? NSNumber)?.boolValue == true {
+                            if AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success {
+                                unminimizedAny = true
+                            }
                         }
                     }
-                }
-                if unminimizedAny {
-                    _ = finderApp.activate(options: [.activateAllWindows])
-                    return
+                    if unminimizedAny {
+                        _ = finderApp.activate(options: [.activateAllWindows])
+                        return
+                    }
                 }
             }
         }
 
-        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        let targetURL = Self.resolvedDirectoryURL(from: trimmedCustom)
         if let finderURL = applicationURL(
             forBundleIdentifier: AppShortcutRule.finderBundleIdentifier,
             fallbackPath: AppShortcutRule.finderAppPath
         ) {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
-            NSWorkspace.shared.open([homeURL], withApplicationAt: finderURL, configuration: config) { _, _ in }
+            NSWorkspace.shared.open([targetURL], withApplicationAt: finderURL, configuration: config) { _, _ in }
         } else {
-            NSWorkspace.shared.open(homeURL)
+            NSWorkspace.shared.open(targetURL)
         }
     }
 
@@ -224,7 +250,7 @@ public final class AppSwitcherCore {
 
         let isFrontmost = workspace.frontmostApplication?.bundleIdentifier == rule.bundleIdentifier || app.isActive
 
-        if rule.bundleIdentifier == AppShortcutRule.finderBundleIdentifier {
+        if rule.isFinder {
             let hasWindow = workspace.hasVisibleWindow(for: app)
             if isFrontmost && !app.isHidden && hasWindow {
                 if !app.hide() {
@@ -236,9 +262,14 @@ public final class AppSwitcherCore {
             if app.isHidden {
                 _ = app.unhide()
             }
-            _ = app.activate(options: [.activateAllWindows])
-            if !workspace.hasVisibleWindow(for: app) {
-                workspace.openNewFinderWindow()
+            let hasCustomPath = !(rule.customTargetPath?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            if hasCustomPath {
+                workspace.openFinderWindow(customDirectoryPath: rule.customTargetPath)
+            } else {
+                _ = app.activate(options: [.activateAllWindows])
+                if !workspace.hasVisibleWindow(for: app) {
+                    workspace.openFinderWindow(customDirectoryPath: nil)
+                }
             }
             return
         }

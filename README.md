@@ -23,7 +23,7 @@ HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具
 
 👉 **[前往 GitHub Releases 免费下载最新 DMG 安装包](../../releases/latest)**
 
-下载 `HyperSwitcher-v1.1.5-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
+下载 `HyperSwitcher-v1.1.6-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
@@ -31,7 +31,7 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ### 2. 拖拽安装
 
-1. 双击打开 `HyperSwitcher-v1.1.5-macOS-universal.dmg`。
+1. 双击打开 `HyperSwitcher-v1.1.6-macOS-universal.dmg`。
 2. 将 **`HyperSwitcher.app`** 拖拽至右侧 **`Applications`** 文件夹替身，随后推出磁盘镜像。
 
 ### 3. 首次打开未公证开源应用的 Gatekeeper 放行说明
@@ -140,7 +140,7 @@ swift test \
 chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_app.sh
 
-# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.1.5-macOS-universal.dmg）
+# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.1.6-macOS-universal.dmg）
 ./scripts/build_dmg.sh
 ```
 
@@ -149,6 +149,9 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ---
 
 ## 常见问题排查
+
+- **在「系统设置 → 键盘 → 键盘快捷键」中录制 Hyper 组合键（如 `Caps Lock + 字母`）**
+  - `v1.1.6` 将全局事件拦截升级为硬件级 `.cghidEventTap`（若无输入监控权限则自动回退 `.cgSessionEventTap`），并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，使系统设置及 macOS 全局快捷键能够准确识别并录制 Hyper 键组合。首次更新后如系统提示需要「输入监控」或「辅助功能」权限，请在 **系统设置 → 隐私与安全性** 中为 `HyperSwitcher` 放行。
 
 - **按下 Caps Lock 时旧版本曾弹出微信「语音输入 / 麦克风权限未开启」提示**
   - 在 macOS 底层，`F18` 功能键事件会默认附带 `SecondaryFn (Fn)` 标志位；`v1.1.4` 起 HyperSwitcher 在合成修饰键事件时已严格过滤非标准标志位（仅保留 `Shift` / `Control` / `Option` / `Command`）并改用 `kVK_Command` 键码，彻底避免误触微信 4.2 默认的 `Fn` 语音输入热键。如仍有需要，也可在 **微信 → 设置 → 快捷键 → 语音输入** 中自行修改或关闭该全局热键。
@@ -163,6 +166,7 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 
 ## 版本记录 (Changelog)
 
+- **v1.1.6**：优化规则编辑弹窗中的快捷键录制器为紧凑集成胶囊样式（内置清除/取消图标）；访达（Finder）支持自定义打开目录（支持快速选择主目录/桌面/下载/文稿或任意文件夹）；事件拦截升级为硬件级 `.cghidEventTap`（自动回退 `.cgSessionEventTap`）并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，兼容 macOS 系统快捷键及系统设置录制。
 - **v1.1.5**：将 Caps Lock Hyper 键升级为完整 4 键左修饰键组合 `left_shift + left_control + left_option + left_command`（`⌃⌥⇧⌘`），同步更新主界面 4 键帽视觉指示与菜单栏状态文案。
 - **v1.1.4**：修复 `F18` 底层携带 macOS `SecondaryFn (Fn)` 标志位泄漏导致触发微信「语音输入 / 麦克风权限未开启」弹窗的问题（仅保留标准修饰键标志并改用 `kVK_Command` 键码发送合成事件）。
 - **v1.1.3**：统一「裂变超维指令符 · Split-Horizon Command (`⌘`)」纯平黑曜蓝底应用图标与三态菜单栏图标；新增 Universal (Apple Silicon & Intel) DMG 打包与 GitHub Actions 自动发布流水线。

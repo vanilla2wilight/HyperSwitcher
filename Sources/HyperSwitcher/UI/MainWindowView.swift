@@ -287,14 +287,28 @@ struct MainWindowView: View {
                     ConflictBadgePill(conflicts: conflicts)
                 }
 
-                if showBundleSubtitle {
+                if rule.isFinder, let folder = rule.displayTargetFolder {
+                    HStack(spacing: 4) {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 9.5))
+                        Text(folder)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .foregroundStyle(.secondary)
+                } else if showBundleSubtitle {
                     Text(rule.bundleIdentifier)
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
             }
-            .help(rule.bundleIdentifier)
+            .help(
+                rule.isFinder && rule.displayTargetFolder != nil
+                    ? "\(rule.bundleIdentifier) · \(rule.displayTargetFolder!)"
+                    : rule.bundleIdentifier
+            )
 
             Spacer(minLength: 8)
 

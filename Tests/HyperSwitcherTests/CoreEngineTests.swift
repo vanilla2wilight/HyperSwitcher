@@ -66,7 +66,8 @@ private final class MockWorkspace: WorkspaceControlling {
     var resolvedURLs: [String: URL] = [:]
     var visibleWindowMap: [pid_t: Bool] = [:]
     var openedURLs: [URL] = []
-    var openNewFinderWindowCount = 0
+    var openedFinderCustomPaths: [String?] = []
+    var openNewFinderWindowCount: Int { openedFinderCustomPaths.count }
     var hideFinderWindowsFallbackCount = 0
 
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [RunningAppRepresentable] {
@@ -91,8 +92,8 @@ private final class MockWorkspace: WorkspaceControlling {
         openedURLs.append(url)
     }
 
-    func openNewFinderWindow() {
-        openNewFinderWindowCount += 1
+    func openFinderWindow(customDirectoryPath: String?) {
+        openedFinderCustomPaths.append(customDirectoryPath)
     }
 
     func hideFinderWindowsFallback(for app: RunningAppRepresentable) {
@@ -184,6 +185,57 @@ struct CoreEngineTests {
         #expect(safari.bundleIdentifier == "com.apple.Safari")
         #expect(safari.appPath != "/System/Applications/Safari.app")
         #expect(FileManager.default.fileExists(atPath: safari.appPath))
+        #expect(!safari.isFinder)
+        #expect(safari.displayTargetFolder == nil)
+    }
+
+    @Test func appShortcutRuleCustomTargetPathCodableAndDisplay() throws {
+        // 1. Backward-compatible decoding when customTargetPath is omitted in legacy JSON
+        let legacyJSON = """
+        {
+          "appName": "访达",
+          "appPath": "/System/Library/CoreServices/Finder.app",
+          "bundleIdentifier": "com.apple.finder",
+          "id": "11111111-1111-1111-1111-111111111111",
+          "isEnabled": true,
+          "shortcut": {
+            "keyCode": 3,
+            "modifiers": 15
+          }
+        }
+        """
+        let decodedLegacy = try JSONDecoder().decode(AppShortcutRule.self, from: Data(legacyJSON.utf8))
+        #expect(decodedLegacy.isFinder)
+        #expect(decodedLegacy.customTargetPath == nil)
+        #expect(decodedLegacy.displayTargetFolder == nil)
+
+        // 2. Encoding/decoding with customTargetPath and displayTargetFolder abbreviation
+        let homeDownloads = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Downloads")
+            .path
+        let finderRule = AppShortcutRule(
+            appName: "访达",
+            bundleIdentifier: AppShortcutRule.finderBundleIdentifier,
+            appPath: AppShortcutRule.finderAppPath,
+            shortcut: KeyCombo(keyCode: 3, modifiers: .hyper),
+            customTargetPath: homeDownloads
+        )
+        #expect(finderRule.isFinder)
+        #expect(finderRule.displayTargetFolder == "~/Downloads")
+
+        let encoded = try JSONEncoder().encode(finderRule)
+        let decoded = try JSONDecoder().decode(AppShortcutRule.self, from: encoded)
+        #expect(decoded.customTargetPath == homeDownloads)
+        #expect(decoded.displayTargetFolder == "~/Downloads")
+
+        let tildeRule = AppShortcutRule(
+            appName: "访达",
+            bundleIdentifier: AppShortcutRule.finderBundleIdentifier,
+            appPath: AppShortcutRule.finderAppPath,
+            shortcut: KeyCombo(keyCode: 3, modifiers: .hyper),
+            customTargetPath: "  ~/Downloads  "
+        )
+        #expect(tildeRule.displayTargetFolder == "~/Downloads")
     }
 
     // MARK: ConfigStore
@@ -639,6 +691,25 @@ struct CoreEngineTests {
         #expect(!(healed.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
     }
 
+    @Test func syntheticModifierStepsPressAndReleaseOrder() {
+        let pressSteps = HyperKeyStateMachine.syntheticModifierSteps(
+            from: [.maskSecondaryFn, .maskNonCoalesced],
+            to: HyperKeyStateMachine.hyperCGFlags
+        )
+        #expect(pressSteps.map(\.keyCode) == [55, 58, 56, 59])
+        #expect(pressSteps.allSatisfy { !$0.flags.contains(.maskSecondaryFn) && !$0.flags.contains(.maskNonCoalesced) })
+        #expect(pressSteps[0].flags == [.maskCommand, CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK))])
+        #expect(pressSteps.last?.flags == HyperKeyStateMachine.hyperCGFlags)
+
+        let releaseSteps = HyperKeyStateMachine.syntheticModifierSteps(
+            from: HyperKeyStateMachine.hyperCGFlags.union([.maskSecondaryFn]),
+            to: CGEventFlags()
+        )
+        #expect(releaseSteps.map(\.keyCode) == [59, 56, 58, 55])
+        #expect(releaseSteps.allSatisfy { !$0.flags.contains(.maskSecondaryFn) })
+        #expect(releaseSteps.last?.flags == CGEventFlags())
+    }
+
     // MARK: AppSwitcherCore (3-State Switching, Finder CoreServices, & Bundle Validation)
 
     @Test func appSwitcherState1LaunchesWhenNotRunning() {
@@ -785,6 +856,37 @@ struct CoreEngineTests {
         #expect(finder.activateCallCount == 1)
         #expect(finder.lastActivateOptions == [.activateAllWindows])
         #expect(workspace.openNewFinderWindowCount == 1)
+    }
+
+    @Test func finderToggleWithCustomTargetPathOpensWhenInactiveAndHidesWhenFrontmost() {
+        let workspace = MockWorkspace()
+        let finder = MockRunningApp(bundleIdentifier: AppShortcutRule.finderBundleIdentifier, processIdentifier: 205, isHidden: false, isActive: false)
+        let safari = MockRunningApp(bundleIdentifier: "com.apple.Safari", processIdentifier: 100, isHidden: false, isActive: true)
+        workspace.appsByBundleID[AppShortcutRule.finderBundleIdentifier] = [finder]
+        workspace.frontmostApplication = safari
+        // Even with another Finder window already visible, customTargetPath opens the specified folder
+        workspace.visibleWindowMap[205] = true
+
+        let switcher = AppSwitcherCore(workspace: workspace)
+        let customRule = AppShortcutRule(
+            appName: "访达",
+            bundleIdentifier: AppShortcutRule.finderBundleIdentifier,
+            appPath: AppShortcutRule.finderAppPath,
+            shortcut: KeyCombo(keyCode: 3, modifiers: .hyper),
+            customTargetPath: "~/Downloads"
+        )
+        switcher.toggleApplication(rule: customRule)
+
+        #expect(workspace.openedFinderCustomPaths == ["~/Downloads"])
+        #expect(finder.hideCallCount == 0)
+
+        // When Finder is frontmost with visible window, still hides Finder
+        workspace.frontmostApplication = finder
+        finder.isActive = true
+        switcher.toggleApplication(rule: customRule)
+
+        #expect(finder.hideCallCount == 1)
+        #expect(workspace.openedFinderCustomPaths.count == 1)
     }
 
     @Test func systemWorkspaceBundleValidationRejectsMismatchedOrNonAppPaths() throws {
