@@ -30,7 +30,7 @@ public final class ConflictDetector: Sendable {
         excludingRuleID: UUID? = nil,
         includeLiveAppMenus: Bool = true
     ) -> [ShortcutConflict] {
-        let targetBundleIDs = Set(existingRules.map(\.bundleIdentifier).filter { !$0.isEmpty })
+        let targetBundleIDs = Set(existingRules.flatMap(\.allBundleIdentifiers).filter { !$0.isEmpty })
         let symbolicHotKeys = symbolicHotKeysProvider()
         let appShortcuts = appShortcutsProvider(includeLiveAppMenus, targetBundleIDs)
 
@@ -49,7 +49,7 @@ public final class ConflictDetector: Sendable {
     ) -> [UUID: [ShortcutConflict]] {
         guard !rules.isEmpty else { return [:] }
 
-        let targetBundleIDs = Set(rules.map(\.bundleIdentifier).filter { !$0.isEmpty })
+        let targetBundleIDs = Set(rules.flatMap(\.allBundleIdentifiers).filter { !$0.isEmpty })
         let symbolicHotKeys = symbolicHotKeysProvider()
         let appShortcuts = appShortcutsProvider(includeLiveAppMenus, targetBundleIDs)
 
@@ -83,9 +83,9 @@ public final class ConflictDetector: Sendable {
                 ShortcutConflict(
                     severity: .error,
                     source: .internalRule,
-                    title: "与已有规则「\(rule.appName)」重复",
-                    detail: "快捷键 \(combo.displayString) 已分配给 \(rule.appName)\(statusSuffix)，同一快捷键不能绑定多个应用。",
-                    appName: rule.appName
+                    title: "与已有规则「\(rule.displayTitle)」重复",
+                    detail: "快捷键 \(combo.displayString) 已分配给 \(rule.displayTitle)\(statusSuffix)，同一快捷键不能绑定多个应用。",
+                    appName: rule.displayTitle
                 )
             )
         }

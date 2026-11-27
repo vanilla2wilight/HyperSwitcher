@@ -389,4 +389,69 @@ struct ConflictDetectorTests {
         }
         #expect(batch[ruleC.id]?.isEmpty == true)
     }
+
+    @Test("Workspace rule includes both bundle IDs and uses displayTitle for duplicate conflicts")
+    func workspaceRuleConflictIncludesBothBundleIDsAndDisplayTitle() {
+        let workspaceRule = AppShortcutRule(
+            appName: "Safari",
+            bundleIdentifier: "com.apple.Safari",
+            appPath: "/System/Applications/Safari.app",
+            shortcut: KeyCombo(keyCode: 1, modifiers: .option), // ⌥S
+            isEnabled: true,
+            secondaryApp: SecondaryAppTarget(
+                appName: "Notes",
+                bundleIdentifier: "com.apple.Notes",
+                appPath: "/System/Applications/Notes.app"
+            ),
+            splitLayout: .leftRight,
+            splitRatio: 0.5
+        )
+        let newRule = AppShortcutRule(
+            appName: "Terminal",
+            bundleIdentifier: "com.apple.Terminal",
+            appPath: "/System/Applications/Utilities/Terminal.app",
+            shortcut: KeyCombo(keyCode: 1, modifiers: .option), // ⌥S
+            isEnabled: true
+        )
+
+        final class Capture: @unchecked Sendable {
+            var singleBundleIDs: Set<String> = []
+            var batchBundleIDs: Set<String> = []
+        }
+        let capture = Capture()
+
+        let singleDetector = ConflictDetector(
+            symbolicHotKeysProvider: { [] },
+            appShortcutsProvider: { _, bundleIDs in
+                capture.singleBundleIDs = bundleIDs
+                return []
+            }
+        )
+        let conflicts = singleDetector.detectConflicts(
+            for: KeyCombo(keyCode: 1, modifiers: .option),
+            existingRules: [workspaceRule],
+            excludingRuleID: newRule.id,
+            includeLiveAppMenus: false
+        )
+
+        #expect(capture.singleBundleIDs == ["com.apple.Safari", "com.apple.Notes"])
+        #expect(conflicts.count == 1)
+        #expect(conflicts.first?.severity == .error)
+        #expect(conflicts.first?.source == .internalRule)
+        #expect(conflicts.first?.title == "与已有规则「Safari + Notes」重复")
+        #expect(conflicts.first?.detail.contains("Safari + Notes") == true)
+        #expect(conflicts.first?.appName == "Safari + Notes")
+
+        let batchDetector = ConflictDetector(
+            symbolicHotKeysProvider: { [] },
+            appShortcutsProvider: { _, bundleIDs in
+                capture.batchBundleIDs = bundleIDs
+                return []
+            }
+        )
+        let batch = batchDetector.detectConflictsForAllRules([workspaceRule, newRule], includeLiveAppMenus: false)
+        #expect(capture.batchBundleIDs == ["com.apple.Safari", "com.apple.Notes", "com.apple.Terminal"])
+        #expect(batch[newRule.id]?.first?.title == "与已有规则「Safari + Notes」重复")
+        #expect(batch[workspaceRule.id]?.first?.title == "与已有规则「Terminal」重复")
+    }
 }

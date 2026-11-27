@@ -219,7 +219,9 @@ public actor AppCatalogScanner {
 }
 
 struct AppPickerView: View {
-    @Binding var selectedApp: InstalledAppInfo?
+    @Binding var selectedApps: [InstalledAppInfo]
+    var maxSelectionCount: Int = 2
+    var onSelectionLimitReached: (() -> Void)? = nil
 
     @State private var apps: [InstalledAppInfo] = []
     @State private var searchText: String = ""
@@ -282,46 +284,51 @@ struct AppPickerView: View {
                 .buttonStyle(PressFeedbackButtonStyle())
             }
 
-            Group {
-                if isLoading {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("正在扫描已安装应用…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 165, maxHeight: 165)
-                } else if filteredApps.isEmpty {
-                    VStack(spacing: 6) {
-                        Image(systemName: "app.dashed")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                        Text("未找到匹配的应用，可点击右侧「浏览…」手动选择 .app")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 165, maxHeight: 165)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 2) {
-                            ForEach(filteredApps) { app in
-                                appRow(app)
-                            }
-                        }
-                        .padding(4)
-                    }
-                    .frame(height: 165)
-                }
-            }
-            .background(
+            ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color(nsColor: .controlBackgroundColor))
-            )
-            .overlay(
+
+                Group {
+                    if isLoading {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("正在扫描已安装应用…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 150, maxHeight: 150)
+                    } else if filteredApps.isEmpty {
+                        VStack(spacing: 6) {
+                            Image(systemName: "app.dashed")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                            Text("未找到匹配的应用，可点击右侧「浏览…」手动选择 .app")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 150, maxHeight: 150)
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 2) {
+                                ForEach(filteredApps) { app in
+                                    appRow(app)
+                                }
+                            }
+                            .padding(4)
+                        }
+                        .frame(height: 150)
+                    }
+                }
+                .padding(1)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .compositingGroup()
+
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
-            )
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1.0)
+                    .allowsHitTesting(false)
+                    .zIndex(1)
+            }
         }
         .task {
             let loaded = await AppCatalogScanner.shared.installedApps()
@@ -332,12 +339,24 @@ struct AppPickerView: View {
         }
     }
 
+    private func selectedIndex(for app: InstalledAppInfo) -> Int? {
+        selectedApps.firstIndex {
+            $0.bundleIdentifier == app.bundleIdentifier && $0.path == app.path
+        }
+    }
+
     private func appRow(_ app: InstalledAppInfo) -> some View {
-        let isSelected = selectedApp?.bundleIdentifier == app.bundleIdentifier
-            && selectedApp?.path == app.path
+        let index = selectedIndex(for: app)
+        let isSelected = index != nil
 
         return Button {
-            selectedApp = app
+            if let index {
+                selectedApps.remove(at: index)
+            } else if selectedApps.count < maxSelectionCount {
+                selectedApps.append(app)
+            } else {
+                onSelectionLimitReached?()
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(nsImage: AppIconCache.shared.icon(bundleIdentifier: app.bundleIdentifier, appPath: app.path))
@@ -358,9 +377,17 @@ struct AppPickerView: View {
 
                 Spacer()
 
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.accentColor)
+                if let index {
+                    if selectedApps.count >= 2 {
+                        Text("\(index + 1)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 18, height: 18)
+                            .background(Color.accentColor, in: Circle())
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Color.accentColor)
+                    }
                 }
             }
             .padding(.horizontal, 8)
@@ -389,7 +416,13 @@ struct AppPickerView: View {
             if !apps.contains(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
                 apps.insert(info, at: 0)
             }
-            selectedApp = info
+            if selectedIndex(for: info) == nil {
+                if selectedApps.count < maxSelectionCount {
+                    selectedApps.append(info)
+                } else if !selectedApps.isEmpty {
+                    selectedApps[selectedApps.count - 1] = info
+                }
+            }
         }
     }
 }

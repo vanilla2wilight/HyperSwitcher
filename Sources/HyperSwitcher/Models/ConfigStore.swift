@@ -23,7 +23,11 @@ public final class ConfigStore: ObservableObject {
 
         if let loaded = Self.loadConfig(from: self.configURL) {
             let healed = Self.healRulePaths(loaded.rules)
-            self.config = AppConfig(hyperKeyEnabled: loaded.hyperKeyEnabled, rules: healed.rules)
+            self.config = AppConfig(
+                hyperKeyEnabled: loaded.hyperKeyEnabled,
+                hyperModifiers: loaded.hyperModifiers,
+                rules: healed.rules
+            )
             if healed.didChange {
                 self.save()
             }
@@ -46,27 +50,53 @@ public final class ConfigStore: ObservableObject {
     ) -> (rules: [AppShortcutRule], didChange: Bool) {
         var didChange = false
         let updatedRules = rules.map { rule -> AppShortcutRule in
-            let currentPath = rule.appPath
-            let exists = !currentPath.isEmpty && FileManager.default.fileExists(atPath: currentPath)
-            let resolvedCurrent = exists ? URL(fileURLWithPath: currentPath).resolvingSymlinksInPath().path : currentPath
-            let isStaleOrSymlink = !exists || resolvedCurrent != currentPath
+            var repaired = rule
 
-            guard isStaleOrSymlink else {
-                return rule
-            }
-
-            if let resolvedTarget = resolver(rule.bundleIdentifier),
-               !resolvedTarget.isEmpty,
-               resolvedTarget != currentPath {
-                var repaired = rule
-                repaired.appPath = resolvedTarget
+            if let resolvedPrimary = healedPathIfNeeded(
+                currentPath: rule.appPath,
+                bundleIdentifier: rule.bundleIdentifier,
+                resolver: resolver
+            ) {
+                repaired.appPath = resolvedPrimary
                 didChange = true
-                return repaired
             }
 
-            return rule
+            if var secondary = rule.secondaryApp,
+               let resolvedSecondary = healedPathIfNeeded(
+                   currentPath: secondary.appPath,
+                   bundleIdentifier: secondary.bundleIdentifier,
+                   resolver: resolver
+               ) {
+                secondary.appPath = resolvedSecondary
+                repaired.secondaryApp = secondary
+                didChange = true
+            }
+
+            return repaired
         }
         return (updatedRules, didChange)
+    }
+
+    nonisolated private static func healedPathIfNeeded(
+        currentPath: String,
+        bundleIdentifier: String,
+        resolver: (String) -> String?
+    ) -> String? {
+        let exists = !currentPath.isEmpty && FileManager.default.fileExists(atPath: currentPath)
+        let resolvedCurrent = exists ? URL(fileURLWithPath: currentPath).resolvingSymlinksInPath().path : currentPath
+        let isStaleOrSymlink = !exists || resolvedCurrent != currentPath
+
+        guard isStaleOrSymlink else {
+            return nil
+        }
+
+        if let resolvedTarget = resolver(bundleIdentifier),
+           !resolvedTarget.isEmpty,
+           resolvedTarget != currentPath {
+            return resolvedTarget
+        }
+
+        return nil
     }
 
     private static func loadConfig(from url: URL) -> AppConfig? {
@@ -135,6 +165,12 @@ public final class ConfigStore: ObservableObject {
 
     public func setHyperKeyEnabled(_ enabled: Bool) {
         config.hyperKeyEnabled = enabled
+        save()
+    }
+
+    public func setHyperModifiers(_ modifiers: KeyModifiers) {
+        guard modifiers.isValidHyperSelection else { return }
+        config.hyperModifiers = modifiers
         save()
     }
 }

@@ -65,6 +65,7 @@ struct SculptedKeycapView: View {
     let symbol: String
     var subtitle: String? = nil
     var isPressed: Bool = false
+    var isSelected: Bool = false
     var isDimmed: Bool = false
     var isCompact: Bool = false
 
@@ -102,6 +103,9 @@ struct SculptedKeycapView: View {
         if isPressed {
             return .white
         }
+        if isSelected {
+            return isDimmed ? .secondary : Color.accentColor
+        }
         return isDimmed ? .secondary : .primary
     }
 
@@ -112,6 +116,17 @@ struct SculptedKeycapView: View {
             shape.fill(
                 LinearGradient(
                     colors: [Color.accentColor.opacity(0.92), Color.accentColor],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        } else if isSelected {
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        Color.accentColor.opacity(isDimmed ? 0.08 : 0.16),
+                        Color.accentColor.opacity(isDimmed ? 0.05 : 0.11)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -149,8 +164,10 @@ struct SculptedKeycapView: View {
             .strokeBorder(
                 isPressed
                     ? Color.accentColor.opacity(0.9)
-                    : Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.16),
-                lineWidth: isPressed ? 1 : 0.85
+                    : (isSelected
+                        ? Color.accentColor.opacity(isDimmed ? 0.25 : 0.55)
+                        : Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.16)),
+                lineWidth: (isPressed || isSelected) ? 1 : 0.85
             )
     }
 }

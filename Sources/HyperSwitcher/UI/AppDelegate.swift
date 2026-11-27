@@ -167,7 +167,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         menu.removeAllItems()
 
         let hyperStatusTitle = appState.hyperKeyEnabled
-            ? "Hyper 键：已开启（⌃⌥⇧⌘）"
+            ? "Hyper 键：已开启（\(appState.hyperModifiers.displaySymbols)）"
             : "Hyper 键：已关闭"
         let statusHeader = NSMenuItem(title: hyperStatusTitle, action: nil, keyEquivalent: "")
         statusHeader.isEnabled = false
@@ -202,8 +202,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
             menu.addItem(emptyItem)
         } else {
             for rule in enabledRules {
+                let title = rule.isWorkspaceRule
+                    ? "\(rule.displayTitle) [\(rule.effectiveSplitLayout.displayName)]  (\(rule.shortcut.displayString))"
+                    : "\(rule.displayTitle)  (\(rule.shortcut.displayString))"
                 let ruleItem = NSMenuItem(
-                    title: "\(rule.appName)  (\(rule.shortcut.displayString))",
+                    title: title,
                     action: #selector(triggerRuleFromMenu(_:)),
                     keyEquivalent: ""
                 )
@@ -225,8 +228,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         menu.addItem(openItem)
 
         let resetItem = NSMenuItem(
-            title: "重置 Caps Lock 映射",
-            action: #selector(resetCapsLockMappingFromMenu),
+            title: "还原默认 Hyper 修饰键",
+            action: #selector(resetHyperModifiersFromMenu),
             keyEquivalent: ""
         )
         resetItem.target = self
@@ -255,8 +258,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         appState.triggerRule(rule)
     }
 
-    @objc private func resetCapsLockMappingFromMenu() {
-        appState.restoreHidutilMapping()
+    @objc private func resetHyperModifiersFromMenu() {
+        appState.resetHyperModifiersToDefault()
     }
 
     @objc private func quitApplication() {

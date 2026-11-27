@@ -62,11 +62,34 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
     ]
 
     public private(set) var hyperKeyEnabled: Bool
+    public private(set) var hyperModifiers: KeyModifiers
     public private(set) var isHyperPressed: Bool = false
     private var injectedFlags: CGEventFlags = []
 
-    public init(hyperKeyEnabled: Bool = true) {
+    public init(hyperKeyEnabled: Bool = true, hyperModifiers: KeyModifiers = .hyper) {
         self.hyperKeyEnabled = hyperKeyEnabled
+        self.hyperModifiers = hyperModifiers.isValidHyperSelection ? hyperModifiers : .hyper
+    }
+
+    public static func cgFlags(for modifiers: KeyModifiers) -> CGEventFlags {
+        var flags = CGEventFlags()
+        if modifiers.contains(.shift) {
+            flags.insert(.maskShift)
+            flags.insert(CGEventFlags(rawValue: UInt64(NX_DEVICELSHIFTKEYMASK)))
+        }
+        if modifiers.contains(.control) {
+            flags.insert(.maskControl)
+            flags.insert(CGEventFlags(rawValue: UInt64(NX_DEVICELCTLKEYMASK)))
+        }
+        if modifiers.contains(.option) {
+            flags.insert(.maskAlternate)
+            flags.insert(CGEventFlags(rawValue: UInt64(NX_DEVICELALTKEYMASK)))
+        }
+        if modifiers.contains(.command) {
+            flags.insert(.maskCommand)
+            flags.insert(CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK)))
+        }
+        return flags
     }
 
     public static func syntheticModifierSteps(
@@ -123,6 +146,27 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
         return nil
     }
 
+    public func setHyperModifiers(_ modifiers: KeyModifiers) -> HyperKeyDecision? {
+        guard modifiers.isValidHyperSelection, modifiers != hyperModifiers else {
+            return nil
+        }
+        self.hyperModifiers = modifiers
+        guard isHyperPressed else {
+            return nil
+        }
+        let previousInjected = injectedFlags
+        let targetCG = Self.cgFlags(for: modifiers)
+        injectedFlags = targetCG
+        return HyperKeyDecision(
+            consumeEvent: false,
+            modifiedFlags: nil,
+            previousFlagsForSyntheticSequence: previousInjected,
+            syntheticFlagsEventFlags: targetCG,
+            hyperStateChanged: nil,
+            effectiveModifiersForShortcutMatching: modifiers
+        )
+    }
+
     public func reset() -> HyperKeyDecision? {
         guard isHyperPressed else {
             injectedFlags = []
@@ -157,6 +201,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
             )
         }
 
+        let activeHyperFlags = Self.cgFlags(for: hyperModifiers)
         let isF18KeyEvent = (type == .keyDown || type == .keyUp) &&
             keyCode == KeyCodeCatalog.capsLockMappedF18KeyCode
 
@@ -173,10 +218,10 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
                     )
                 }
                 if !isHyperPressed {
-                    let physicalHyperOverlap = baseModifierFlags.intersection(Self.hyperCGFlags)
-                    injectedFlags = Self.hyperCGFlags.subtracting(physicalHyperOverlap)
+                    let physicalHyperOverlap = baseModifierFlags.intersection(activeHyperFlags)
+                    injectedFlags = activeHyperFlags.subtracting(physicalHyperOverlap)
                     isHyperPressed = true
-                    let combinedFlags = baseModifierFlags.union(Self.hyperCGFlags)
+                    let combinedFlags = baseModifierFlags.union(activeHyperFlags)
                     return HyperKeyDecision(
                         consumeEvent: true,
                         modifiedFlags: nil,
@@ -235,7 +280,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
         }
 
         if isHyperPressed {
-            let combinedFlags = flags.union(Self.hyperCGFlags)
+            let combinedFlags = flags.subtracting(.maskAlphaShift).union(activeHyperFlags)
             let updatedFlags: CGEventFlags? = (combinedFlags == flags) ? nil : combinedFlags
             return HyperKeyDecision(
                 consumeEvent: false,
@@ -274,7 +319,7 @@ public final class HyperKeyStateMachine: @unchecked Sendable {
 
     private func effectiveModifiers(for flags: CGEventFlags) -> KeyModifiers {
         if isHyperPressed {
-            return KeyModifiers(cgEventFlags: flags.union(Self.hyperCGFlags))
+            return KeyModifiers(cgEventFlags: flags.union(Self.cgFlags(for: hyperModifiers)))
         }
         return KeyModifiers(cgEventFlags: flags)
     }

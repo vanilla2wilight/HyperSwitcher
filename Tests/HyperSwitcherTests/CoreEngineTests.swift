@@ -65,10 +65,12 @@ private final class MockWorkspace: WorkspaceControlling {
     var appsByBundleID: [String: [RunningAppRepresentable]] = [:]
     var resolvedURLs: [String: URL] = [:]
     var visibleWindowMap: [pid_t: Bool] = [:]
-    var openedURLs: [URL] = []
+    var openedURLs: [(url: URL, activates: Bool)] = []
     var openedFinderCustomPaths: [String?] = []
     var openNewFinderWindowCount: Int { openedFinderCustomPaths.count }
     var hideFinderWindowsFallbackCount = 0
+    var isTiledResult = false
+    var arrangedWorkspaces: [(primary: String, secondary: String, layout: WorkspaceSplitLayout, ratio: Double)] = []
 
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [RunningAppRepresentable] {
         appsByBundleID[bundleIdentifier] ?? []
@@ -88,8 +90,8 @@ private final class MockWorkspace: WorkspaceControlling {
         visibleWindowMap[app.processIdentifier] ?? true
     }
 
-    func openApplication(at url: URL) {
-        openedURLs.append(url)
+    func openApplication(at url: URL, activates: Bool) {
+        openedURLs.append((url: url, activates: activates))
     }
 
     func openFinderWindow(customDirectoryPath: String?) {
@@ -98,6 +100,24 @@ private final class MockWorkspace: WorkspaceControlling {
 
     func hideFinderWindowsFallback(for app: RunningAppRepresentable) {
         hideFinderWindowsFallbackCount += 1
+    }
+
+    func isWorkspaceCurrentlyTiled(
+        primaryApp: RunningAppRepresentable,
+        secondaryApp: RunningAppRepresentable,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    ) -> Bool {
+        isTiledResult
+    }
+
+    func arrangeWorkspaceWindows(
+        primaryBundleID: String,
+        secondaryBundleID: String,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    ) {
+        arrangedWorkspaces.append((primaryBundleID, secondaryBundleID, layout, ratio))
     }
 }
 
@@ -126,6 +146,21 @@ struct CoreEngineTests {
         #expect(nsFlags.contains(.shift))
         #expect(!nsFlags.contains(.command))
         #expect(KeyModifiers(nsEventModifierFlags: nsFlags) == [.option, .shift])
+
+        // modifierCount, isValidHyperSelection, and leftKeyDescriptions
+        #expect(KeyModifiers().modifierCount == 0)
+        #expect(!KeyModifiers().isValidHyperSelection)
+        #expect(KeyModifiers([.control, .option]).modifierCount == 2)
+        #expect(!KeyModifiers([.control, .option]).isValidHyperSelection)
+
+        let threeMod: KeyModifiers = [.control, .option, .command]
+        #expect(threeMod.modifierCount == 3)
+        #expect(threeMod.isValidHyperSelection)
+        #expect(threeMod.leftKeyDescriptions == "Left ⌃ + Left ⌥ + Left ⌘")
+
+        #expect(KeyModifiers.hyper.modifierCount == 4)
+        #expect(KeyModifiers.hyper.isValidHyperSelection)
+        #expect(KeyModifiers.hyper.leftKeyDescriptions == "Left ⇧ + Left ⌃ + Left ⌥ + Left ⌘")
     }
 
     @Test func keyCodeCatalogAllLettersAndDigits() {
@@ -161,14 +196,22 @@ struct CoreEngineTests {
     }
 
     @Test func keyComboValidationAndDisplayString() {
-        let validCombo = KeyCombo(keyCode: 1, modifiers: .option)
-        #expect(validCombo.keyDisplayName == "S")
-        #expect(validCombo.displayString == "⌥S")
-        #expect(validCombo.isValidForAppShortcut)
+        let singleModCombo = KeyCombo(keyCode: 1, modifiers: .option)
+        #expect(singleModCombo.keyDisplayName == "S")
+        #expect(singleModCombo.displayString == "⌥S")
+        #expect(singleModCombo.isValidForAppShortcut)
+
+        let twoModCombo = KeyCombo(keyCode: 1, modifiers: [.control, .option])
+        #expect(twoModCombo.displayString == "⌃⌥S")
+        #expect(twoModCombo.isValidForAppShortcut)
+
+        let threeModCombo = KeyCombo(keyCode: 1, modifiers: [.control, .option, .command])
+        #expect(threeModCombo.displayString == "⌃⌥⌘S")
+        #expect(!threeModCombo.isValidForAppShortcut)
 
         let hyperCombo = KeyCombo(keyCode: 1, modifiers: .hyper)
         #expect(hyperCombo.displayString == "⌃⌥⇧⌘S")
-        #expect(hyperCombo.isValidForAppShortcut)
+        #expect(!hyperCombo.isValidForAppShortcut)
 
         let noModifierCombo = KeyCombo(keyCode: 1, modifiers: [])
         #expect(!noModifierCombo.isValidForAppShortcut)
@@ -287,9 +330,17 @@ struct CoreEngineTests {
         store.setHyperKeyEnabled(false)
         #expect(!store.config.hyperKeyEnabled)
 
+        // Update hyperModifiers (invalid <3 ignored, valid 3-mod persisted)
+        store.setHyperModifiers([.control, .option])
+        #expect(store.config.hyperModifiers == .hyper)
+        let customThreeMod: KeyModifiers = [.control, .option, .command]
+        store.setHyperModifiers(customThreeMod)
+        #expect(store.config.hyperModifiers == customThreeMod)
+
         // Reload from disk in fresh instance
         let reloaded = ConfigStore(configURL: configURL)
         #expect(!reloaded.config.hyperKeyEnabled)
+        #expect(reloaded.config.hyperModifiers == customThreeMod)
         #expect(reloaded.config.rules.count == 2)
         #expect(reloaded.config.rules.last?.id == notesRule.id)
         #expect(reloaded.config.rules.last?.isEnabled == false)
@@ -691,6 +742,74 @@ struct CoreEngineTests {
         #expect(!(healed.syntheticFlagsEventFlags?.contains(.maskSecondaryFn) ?? true))
     }
 
+    @Test func appConfigHyperModifiersCodableAndCustomStateMachine() throws {
+        // 1. Legacy AppConfig JSON without hyperModifiers defaults to .hyper
+        let legacyConfigJSON = """
+        {
+          "hyperKeyEnabled": true,
+          "rules": []
+        }
+        """
+        let decodedLegacy = try JSONDecoder().decode(AppConfig.self, from: Data(legacyConfigJSON.utf8))
+        #expect(decodedLegacy.hyperModifiers == .hyper)
+
+        // 2. Invalid (< 3 modifiers) hyperModifiers in JSON falls back to .hyper
+        let invalidModifiersJSON = """
+        {
+          "hyperKeyEnabled": true,
+          "hyperModifiers": 3,
+          "rules": []
+        }
+        """
+        let decodedInvalid = try JSONDecoder().decode(AppConfig.self, from: Data(invalidModifiersJSON.utf8))
+        #expect(decodedInvalid.hyperModifiers == .hyper)
+
+        // 3. Valid 3-modifier AppConfig round-trip
+        let threeModConfig = AppConfig(hyperKeyEnabled: true, hyperModifiers: [.control, .option, .command], rules: [])
+        let encoded = try JSONEncoder().encode(threeModConfig)
+        let decodedThree = try JSONDecoder().decode(AppConfig.self, from: encoded)
+        #expect(decodedThree.hyperModifiers == [.control, .option, .command])
+
+        // 4. HyperKeyStateMachine with custom 3-modifier [.control, .option, .command] (no .shift)
+        let leftShiftFlag = CGEventFlags(rawValue: UInt64(NX_DEVICELSHIFTKEYMASK))
+        let leftOptionFlag = CGEventFlags(rawValue: UInt64(NX_DEVICELALTKEYMASK))
+        let threeModCG = HyperKeyStateMachine.cgFlags(for: [.control, .option, .command])
+        #expect(!threeModCG.contains(.maskShift))
+        #expect(!threeModCG.contains(leftShiftFlag))
+        #expect(threeModCG.contains(.maskControl))
+        #expect(threeModCG.contains(.maskAlternate))
+        #expect(threeModCG.contains(.maskCommand))
+
+        let sm = HyperKeyStateMachine(hyperKeyEnabled: true, hyperModifiers: [.control, .option, .command])
+        let down = sm.processEvent(type: .keyDown, keyCode: 79, flags: [], isAutorepeat: false, userData: 0)
+        #expect(down.syntheticFlagsEventFlags == threeModCG)
+        #expect(!(down.syntheticFlagsEventFlags?.contains(.maskShift) ?? true))
+
+        let keyS = sm.processEvent(type: .keyDown, keyCode: 1, flags: [], isAutorepeat: false, userData: 0)
+        #expect(keyS.modifiedFlags == threeModCG)
+        #expect(keyS.effectiveModifiersForShortcutMatching == [.control, .option, .command])
+
+        // setHyperModifiers while pressed transitions cleanly to [.shift, .control, .command]
+        let altThreeMod: KeyModifiers = [.shift, .control, .command]
+        let altThreeModCG = HyperKeyStateMachine.cgFlags(for: altThreeMod)
+        #expect(!altThreeModCG.contains(.maskAlternate))
+        #expect(!altThreeModCG.contains(leftOptionFlag))
+
+        let liveSwitch = sm.setHyperModifiers(altThreeMod)
+        #expect(liveSwitch?.syntheticFlagsEventFlags == altThreeModCG)
+        #expect(liveSwitch?.previousFlagsForSyntheticSequence == threeModCG)
+
+        let up = sm.processEvent(type: .keyUp, keyCode: 79, flags: altThreeModCG, isAutorepeat: false, userData: 0)
+        #expect(up.syntheticFlagsEventFlags == CGEventFlags())
+        #expect(!sm.isHyperPressed)
+
+        // Invalid (< 3) setHyperModifiers is ignored; valid update while released returns nil
+        #expect(sm.setHyperModifiers([.control, .command]) == nil)
+        #expect(sm.hyperModifiers == altThreeMod)
+        #expect(sm.setHyperModifiers(.hyper) == nil)
+        #expect(sm.hyperModifiers == .hyper)
+    }
+
     @Test func syntheticModifierStepsPressAndReleaseOrder() {
         let pressSteps = HyperKeyStateMachine.syntheticModifierSteps(
             from: [.maskSecondaryFn, .maskNonCoalesced],
@@ -719,7 +838,7 @@ struct CoreEngineTests {
 
         switcher.toggleApplication(rule: rule)
 
-        #expect(workspace.openedURLs == [URL(fileURLWithPath: rule.appPath)])
+        #expect(workspace.openedURLs.map(\.url) == [URL(fileURLWithPath: rule.appPath)])
     }
 
     @Test func appSwitcherState2HidesWhenFrontmostAndVisible() {
@@ -768,7 +887,7 @@ struct CoreEngineTests {
         switcher.toggleApplication(rule: rule)
 
         #expect(safari.activateCallCount == 1)
-        #expect(workspace.openedURLs == [URL(fileURLWithPath: rule.appPath)])
+        #expect(workspace.openedURLs.map(\.url) == [URL(fileURLWithPath: rule.appPath)])
     }
 
     @Test func finderToggleHidesWhenFrontmostWithWindow() {
@@ -920,5 +1039,319 @@ struct CoreEngineTests {
             fallbackPath: appURL.path
         )
         #expect(resolved == nil)
+    }
+
+    // MARK: v1.2.0 EventTap HID Fix, Workspace Models, WindowTiler, & 3-State Workspace Toggle
+
+    @Test func hidEventTapSkipsSessionKeyStateAndStripsMaskAlphaShift() {
+        // 1. At .cghidEventTap, physical keyState check is nil (no false self-heal!)
+        let hidResolution = EventTapService.resolvePhysicalHyperKeyState(
+            isF18Event: false,
+            isHyperPressed: true,
+            tapLocation: .cghidEventTap,
+            isSecureInputEnabled: false,
+            sessionKeyStateProvider: { false }
+        )
+        #expect(hidResolution == nil)
+
+        // 2. When Secure Input is enabled, returns false immediately for self-heal
+        let secureInputResolution = EventTapService.resolvePhysicalHyperKeyState(
+            isF18Event: false,
+            isHyperPressed: true,
+            tapLocation: .cghidEventTap,
+            isSecureInputEnabled: true,
+            sessionKeyStateProvider: { true }
+        )
+        #expect(secureInputResolution == false)
+
+        // 3. At .cgSessionEventTap fallback, delegates to sessionKeyStateProvider
+        let sessionResolution = EventTapService.resolvePhysicalHyperKeyState(
+            isF18Event: false,
+            isHyperPressed: true,
+            tapLocation: .cgSessionEventTap,
+            isSecureInputEnabled: false,
+            sessionKeyStateProvider: { false }
+        )
+        #expect(sessionResolution == false)
+
+        // 4. Full F18 down -> keyDown with .maskAlphaShift -> F18 up at .cghidEventTap (isPhysicalHyperKeyDown = nil)
+        let sm = HyperKeyStateMachine(hyperKeyEnabled: true)
+        let down = sm.processEvent(
+            type: .keyDown,
+            keyCode: 79,
+            flags: [.maskAlphaShift, .maskSecondaryFn],
+            isAutorepeat: false,
+            userData: 0
+        )
+        #expect(down.consumeEvent)
+        #expect(sm.isHyperPressed)
+        #expect(!(down.syntheticFlagsEventFlags?.contains(.maskAlphaShift) ?? true))
+
+        let keyS = sm.processEvent(
+            type: .keyDown,
+            keyCode: 1,
+            flags: [.maskAlphaShift],
+            isAutorepeat: false,
+            userData: 0,
+            isPhysicalHyperKeyDown: hidResolution
+        )
+        #expect(sm.isHyperPressed)
+        #expect(!keyS.consumeEvent)
+        #expect(keyS.hyperStateChanged == nil)
+        #expect(keyS.modifiedFlags == HyperKeyStateMachine.hyperCGFlags)
+        #expect(!(keyS.modifiedFlags?.contains(.maskAlphaShift) ?? true))
+        #expect(keyS.effectiveModifiersForShortcutMatching == .hyper)
+
+        let up = sm.processEvent(
+            type: .keyUp,
+            keyCode: 79,
+            flags: HyperKeyStateMachine.hyperCGFlags.union([.maskAlphaShift, .maskSecondaryFn]),
+            isAutorepeat: false,
+            userData: 0
+        )
+        #expect(up.consumeEvent)
+        #expect(!sm.isHyperPressed)
+        #expect(up.syntheticFlagsEventFlags == CGEventFlags())
+    }
+
+    @Test @MainActor func workspaceModelsCodableAndConfigStoreSecondaryHealing() throws {
+        // 1. WorkspaceSplitLayout metadata
+        #expect(WorkspaceSplitLayout.leftRight.displayName == "左右分屏")
+        #expect(WorkspaceSplitLayout.leftRight.primarySlotLabel == "左")
+        #expect(WorkspaceSplitLayout.leftRight.secondarySlotLabel == "右")
+        #expect(WorkspaceSplitLayout.topBottom.displayName == "上下分屏")
+        #expect(WorkspaceSplitLayout.topBottom.primarySlotLabel == "上")
+        #expect(WorkspaceSplitLayout.topBottom.secondarySlotLabel == "下")
+
+        // 2. Backward-compatible decoding when workspace fields are omitted
+        let legacyJSON = """
+        {
+          "appName": "Safari",
+          "appPath": "/Applications/Safari.app",
+          "bundleIdentifier": "com.apple.Safari",
+          "id": "22222222-2222-2222-2222-222222222222",
+          "isEnabled": true,
+          "shortcut": { "keyCode": 1, "modifiers": 2 }
+        }
+        """
+        let decodedLegacy = try JSONDecoder().decode(AppShortcutRule.self, from: Data(legacyJSON.utf8))
+        #expect(!decodedLegacy.isWorkspaceRule)
+        #expect(decodedLegacy.secondaryApp == nil)
+        #expect(decodedLegacy.effectiveSplitLayout == .leftRight)
+        #expect(decodedLegacy.effectiveSplitRatio == 0.5)
+        #expect(decodedLegacy.displayTitle == "Safari")
+        #expect(!decodedLegacy.involvesFinder)
+        #expect(decodedLegacy.allBundleIdentifiers == ["com.apple.Safari"])
+
+        // 3. Full workspace rule Codable round-trip & clamped ratio
+        let workspaceRule = AppShortcutRule(
+            appName: "访达",
+            bundleIdentifier: AppShortcutRule.finderBundleIdentifier,
+            appPath: AppShortcutRule.finderAppPath,
+            shortcut: KeyCombo(keyCode: 2, modifiers: .hyper),
+            secondaryApp: SecondaryAppTarget(
+                appName: "Safari",
+                bundleIdentifier: "com.apple.Safari",
+                appPath: "/System/Applications/Safari.app"
+            ),
+            splitLayout: .topBottom,
+            splitRatio: 0.9
+        )
+        #expect(workspaceRule.isWorkspaceRule)
+        #expect(workspaceRule.effectiveSplitLayout == .topBottom)
+        #expect(workspaceRule.effectiveSplitRatio == 0.75)
+        #expect(workspaceRule.displayTitle == "访达 + Safari")
+        #expect(workspaceRule.involvesFinder)
+        #expect(workspaceRule.allBundleIdentifiers == ["com.apple.finder", "com.apple.Safari"])
+
+        let encoded = try JSONEncoder().encode(workspaceRule)
+        let decoded = try JSONDecoder().decode(AppShortcutRule.self, from: encoded)
+        #expect(decoded == workspaceRule)
+
+        // 4. ConfigStore.healRulePaths repairs stale secondaryApp.appPath
+        let cryptexPath = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"
+        let healed = ConfigStore.healRulePaths([workspaceRule]) { bundleID in
+            bundleID == "com.apple.Safari" ? cryptexPath : nil
+        }
+        #expect(healed.didChange)
+        #expect(healed.rules.first?.secondaryApp?.appPath == cryptexPath)
+    }
+
+    @Test func windowTilerSplitFramesAndApproximateTolerance() {
+        // Non-zero origin (left Dock 70pt) + top menu bar (25pt) on 1440x900 primary screen
+        // AppKit visibleFrame: x=70, y=0, width=1370, height=875 -> maxY=875 -> quartzY=25
+        let visible = CGRect(x: 70, y: 0, width: 1370, height: 875)
+
+        let leftRight = WindowTiler.computeSplitFrames(
+            visibleFrame: visible,
+            primaryScreenHeight: 900,
+            layout: .leftRight,
+            ratio: 0.4
+        )
+        // 1370 * 0.4 = 548, secondary = 822 -> zero gap, zero overlap
+        #expect(leftRight.primary == CGRect(x: 70, y: 25, width: 548, height: 875))
+        #expect(leftRight.secondary == CGRect(x: 618, y: 25, width: 822, height: 875))
+        #expect(leftRight.primary.maxX == leftRight.secondary.minX)
+
+        let topBottom = WindowTiler.computeSplitFrames(
+            visibleFrame: visible,
+            primaryScreenHeight: 900,
+            layout: .topBottom,
+            ratio: 0.9 // clamped to 0.75 -> 875 * 0.75 = 656.25 -> rounded 656
+        )
+        #expect(topBottom.primary == CGRect(x: 70, y: 25, width: 1370, height: 656))
+        #expect(topBottom.secondary == CGRect(x: 70, y: 681, width: 1370, height: 219))
+        #expect(topBottom.primary.maxY == topBottom.secondary.minY)
+
+        // Tolerance checks
+        #expect(WindowTiler.areWindowsApproximatelyTiled(
+            primaryBounds: CGRect(x: 75, y: 25, width: 530, height: 860),
+            secondaryBounds: CGRect(x: 620, y: 25, width: 820, height: 870),
+            expectedPrimary: leftRight.primary,
+            expectedSecondary: leftRight.secondary
+        ))
+        #expect(!WindowTiler.areWindowsApproximatelyTiled(
+            primaryBounds: CGRect(x: 300, y: 25, width: 548, height: 875),
+            secondaryBounds: leftRight.secondary,
+            expectedPrimary: leftRight.primary,
+            expectedSecondary: leftRight.secondary
+        ))
+        #expect(!WindowTiler.areWindowsApproximatelyTiled(
+            primaryBounds: nil,
+            secondaryBounds: leftRight.secondary,
+            expectedPrimary: leftRight.primary,
+            expectedSecondary: leftRight.secondary
+        ))
+    }
+
+    @Test func appSwitcherWorkspaceThreeStateToggle() {
+        let workspaceRule = AppShortcutRule(
+            appName: "Safari",
+            bundleIdentifier: "com.apple.Safari",
+            appPath: "/Applications/Safari.app",
+            shortcut: KeyCombo(keyCode: 1, modifiers: .hyper),
+            secondaryApp: SecondaryAppTarget(
+                appName: "Notes",
+                bundleIdentifier: "com.apple.Notes",
+                appPath: "/System/Applications/Notes.app"
+            ),
+            splitLayout: .leftRight,
+            splitRatio: 0.6
+        )
+
+        // 1. Cold launch both apps + arrangeWorkspaceWindows
+        do {
+            let workspace = MockWorkspace()
+            let switcher = AppSwitcherCore(workspace: workspace)
+            switcher.toggleApplication(rule: workspaceRule)
+
+            #expect(workspace.openedURLs.count == 2)
+            #expect(workspace.openedURLs[0].url == URL(fileURLWithPath: "/Applications/Safari.app"))
+            #expect(workspace.openedURLs[0].activates == false)
+            #expect(workspace.openedURLs[1].url == URL(fileURLWithPath: "/System/Applications/Notes.app"))
+            #expect(workspace.openedURLs[1].activates == false)
+            #expect(workspace.arrangedWorkspaces.count == 1)
+            #expect(workspace.arrangedWorkspaces[0].primary == "com.apple.Safari")
+            #expect(workspace.arrangedWorkspaces[0].secondary == "com.apple.Notes")
+            #expect(workspace.arrangedWorkspaces[0].layout == .leftRight)
+            #expect(workspace.arrangedWorkspaces[0].ratio == 0.6)
+        }
+
+        // 2. Both visible on screen but NOT tiled -> brings forward & tiles (does NOT hide)
+        do {
+            let workspace = MockWorkspace()
+            let safari = MockRunningApp(bundleIdentifier: "com.apple.Safari", processIdentifier: 11, isHidden: false, isActive: true)
+            let notes = MockRunningApp(bundleIdentifier: "com.apple.Notes", processIdentifier: 12, isHidden: false, isActive: false)
+            workspace.appsByBundleID["com.apple.Safari"] = [safari]
+            workspace.appsByBundleID["com.apple.Notes"] = [notes]
+            workspace.frontmostApplication = safari
+            workspace.visibleWindowMap[11] = true
+            workspace.visibleWindowMap[12] = true
+            workspace.isTiledResult = false
+
+            let switcher = AppSwitcherCore(workspace: workspace)
+            switcher.toggleApplication(rule: workspaceRule)
+
+            #expect(safari.hideCallCount == 0)
+            #expect(notes.hideCallCount == 0)
+            #expect(notes.activateCallCount == 1)
+            #expect(safari.activateCallCount == 1)
+            #expect(workspace.arrangedWorkspaces.count == 1)
+        }
+
+        // 3. Both visible + frontmost + already tiled -> hides both
+        do {
+            let workspace = MockWorkspace()
+            let safari = MockRunningApp(bundleIdentifier: "com.apple.Safari", processIdentifier: 11, isHidden: false, isActive: true)
+            let notes = MockRunningApp(bundleIdentifier: "com.apple.Notes", processIdentifier: 12, isHidden: false, isActive: false)
+            workspace.appsByBundleID["com.apple.Safari"] = [safari]
+            workspace.appsByBundleID["com.apple.Notes"] = [notes]
+            workspace.frontmostApplication = safari
+            workspace.visibleWindowMap[11] = true
+            workspace.visibleWindowMap[12] = true
+            workspace.isTiledResult = true
+
+            let switcher = AppSwitcherCore(workspace: workspace)
+            switcher.toggleApplication(rule: workspaceRule)
+
+            #expect(safari.hideCallCount == 1)
+            #expect(notes.hideCallCount == 1)
+            #expect(workspace.arrangedWorkspaces.isEmpty)
+        }
+
+        // 4. Hidden -> unhides both + activates + tiles
+        do {
+            let workspace = MockWorkspace()
+            let safari = MockRunningApp(bundleIdentifier: "com.apple.Safari", processIdentifier: 11, isHidden: true, isActive: false)
+            let notes = MockRunningApp(bundleIdentifier: "com.apple.Notes", processIdentifier: 12, isHidden: true, isActive: false)
+            workspace.appsByBundleID["com.apple.Safari"] = [safari]
+            workspace.appsByBundleID["com.apple.Notes"] = [notes]
+            workspace.visibleWindowMap[11] = true
+            workspace.visibleWindowMap[12] = true
+            workspace.isTiledResult = true
+
+            let switcher = AppSwitcherCore(workspace: workspace)
+            switcher.toggleApplication(rule: workspaceRule)
+
+            #expect(safari.unhideCallCount == 1)
+            #expect(notes.unhideCallCount == 1)
+            #expect(safari.activateCallCount == 1)
+            #expect(notes.activateCallCount == 1)
+            #expect(safari.hideCallCount == 0)
+            #expect(notes.hideCallCount == 0)
+            #expect(workspace.arrangedWorkspaces.count == 1)
+        }
+
+        // 5. Finder as slot 2 with customTargetPath: opens custom folder only when Finder has no visible window
+        do {
+            let workspace = MockWorkspace()
+            let safari = MockRunningApp(bundleIdentifier: "com.apple.Safari", processIdentifier: 21, isHidden: false, isActive: false)
+            let finder = MockRunningApp(bundleIdentifier: AppShortcutRule.finderBundleIdentifier, processIdentifier: 22, isHidden: false, isActive: false)
+            workspace.appsByBundleID["com.apple.Safari"] = [safari]
+            workspace.appsByBundleID[AppShortcutRule.finderBundleIdentifier] = [finder]
+            workspace.visibleWindowMap[21] = true
+            workspace.visibleWindowMap[22] = false
+
+            let finderSlot2Rule = AppShortcutRule(
+                appName: "Safari",
+                bundleIdentifier: "com.apple.Safari",
+                appPath: "/Applications/Safari.app",
+                shortcut: KeyCombo(keyCode: 1, modifiers: .hyper),
+                customTargetPath: "~/Downloads",
+                secondaryApp: SecondaryAppTarget(
+                    appName: "访达",
+                    bundleIdentifier: AppShortcutRule.finderBundleIdentifier,
+                    appPath: AppShortcutRule.finderAppPath
+                )
+            )
+            let switcher = AppSwitcherCore(workspace: workspace)
+            switcher.toggleApplication(rule: finderSlot2Rule)
+            #expect(workspace.openedFinderCustomPaths == ["~/Downloads"])
+
+            // When Finder already has a visible window, workspace show/tile does NOT open a duplicate Finder window
+            workspace.visibleWindowMap[22] = true
+            switcher.toggleApplication(rule: finderSlot2Rule)
+            #expect(workspace.openedFinderCustomPaths == ["~/Downloads"])
+        }
     }
 }

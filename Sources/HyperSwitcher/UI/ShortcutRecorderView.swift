@@ -158,6 +158,7 @@ struct ShortcutRecorderView: View {
                 }
 
                 if event.keyCode == KeyCodeCatalog.capsLockMappedF18KeyCode {
+                    validationMessage = "应用切换最多支持 2 个修饰键（3–4 个修饰键保留给 Hyper 键）"
                     return nil
                 }
 
@@ -168,8 +169,12 @@ struct ShortcutRecorderView: View {
                     keyCombo = candidate
                     validationMessage = nil
                     stopRecording()
+                } else if modifiers.modifierCount == 0 {
+                    validationMessage = "请按住 1–2 个修饰键（⌃ ⌥ ⇧ ⌘）并搭配字母或数字"
+                } else if modifiers.modifierCount > 2 {
+                    validationMessage = "应用切换最多支持 2 个修饰键组合（3–4 个修饰键保留给 Hyper 键）"
                 } else {
-                    validationMessage = "快捷键无效：请按住至少一个修饰键（⌃ ⌥ ⇧ ⌘）并搭配 A–Z 或 0–9"
+                    validationMessage = "请搭配 A–Z 或 0–9 按键"
                 }
                 return nil
             }

@@ -1,4 +1,5 @@
 import ApplicationServices
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import os
@@ -13,6 +14,7 @@ public final class EventTapService: @unchecked Sendable {
         var eventTap: CFMachPort?
         var runLoopSource: CFRunLoopSource?
         var activeTapLocation: CGEventTapLocation = .cghidEventTap
+        var secureInputWatchdog: DispatchSourceTimer?
         var isActive: Bool = false
         var onHyperStateChanged: (@Sendable (Bool) -> Void)?
         var onRuleTriggered: (@Sendable (AppShortcutRule) -> Void)?
@@ -51,26 +53,53 @@ public final class EventTapService: @unchecked Sendable {
         return AXIsProcessTrusted()
     }
 
-    public func updateConfig(hyperKeyEnabled: Bool, rules: [AppShortcutRule]) {
+    public static func resolvePhysicalHyperKeyState(
+        isF18Event: Bool,
+        isHyperPressed: Bool,
+        tapLocation: CGEventTapLocation,
+        isSecureInputEnabled: Bool,
+        sessionKeyStateProvider: () -> Bool
+    ) -> Bool? {
+        guard !isF18Event && isHyperPressed else {
+            return nil
+        }
+        if isSecureInputEnabled {
+            return false
+        }
+        if tapLocation == .cghidEventTap {
+            return nil
+        }
+        return sessionKeyStateProvider()
+    }
+
+    public func updateConfig(
+        hyperKeyEnabled: Bool,
+        hyperModifiers: KeyModifiers = .hyper,
+        rules: [AppShortcutRule]
+    ) {
         let result: (
-            resetDecision: HyperKeyDecision?,
+            decision: HyperKeyDecision?,
             tapLocation: CGEventTapLocation,
             callback: (@Sendable (Bool) -> Void)?
         ) = stateLock.withLock { state in
             state.rules = rules
-            let decision = state.stateMachine.setHyperKeyEnabled(hyperKeyEnabled)
-            return (decision, state.activeTapLocation, state.onHyperStateChanged)
+            let enableDecision = state.stateMachine.setHyperKeyEnabled(hyperKeyEnabled)
+            let modifierDecision = state.stateMachine.setHyperModifiers(hyperModifiers)
+            return (enableDecision ?? modifierDecision, state.activeTapLocation, state.onHyperStateChanged)
         }
 
-        if let syntheticFlags = result.resetDecision?.syntheticFlagsEventFlags {
+        if result.decision?.hyperStateChanged == false {
+            cancelSecureInputWatchdog()
+        }
+        if let syntheticFlags = result.decision?.syntheticFlagsEventFlags {
             postSyntheticFlagsChanged(
-                previousFlags: result.resetDecision?.previousFlagsForSyntheticSequence,
+                previousFlags: result.decision?.previousFlagsForSyntheticSequence,
                 targetFlags: syntheticFlags,
                 proxy: nil,
                 tapLocation: result.tapLocation
             )
         }
-        if let changed = result.resetDecision?.hyperStateChanged, let callback = result.callback {
+        if let changed = result.decision?.hyperStateChanged, let callback = result.callback {
             DispatchQueue.main.async {
                 callback(changed)
             }
@@ -84,6 +113,7 @@ public final class EventTapService: @unchecked Sendable {
     }
 
     public func resetHyperState() {
+        cancelSecureInputWatchdog()
         let result: (
             resetDecision: HyperKeyDecision?,
             tapLocation: CGEventTapLocation,
@@ -186,6 +216,7 @@ public final class EventTapService: @unchecked Sendable {
     }
 
     public func stop() {
+        cancelSecureInputWatchdog()
         let extracted = stateLock.withLock { state -> (
             tap: CFMachPort?,
             source: CFRunLoopSource?,
@@ -233,6 +264,42 @@ public final class EventTapService: @unchecked Sendable {
         }
     }
 
+    private func startSecureInputWatchdog() {
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInteractive))
+        timer.schedule(deadline: .now() + .milliseconds(250), repeating: .milliseconds(250))
+        timer.setEventHandler { [weak self] in
+            if IsSecureEventInputEnabled() {
+                self?.resetHyperState()
+            }
+        }
+
+        let (previousTimer, shouldStart) = stateLock.withLock { state -> (DispatchSourceTimer?, Bool) in
+            let previous = state.secureInputWatchdog
+            guard state.stateMachine.isHyperPressed else {
+                state.secureInputWatchdog = nil
+                return (previous, false)
+            }
+            state.secureInputWatchdog = timer
+            return (previous, true)
+        }
+
+        previousTimer?.cancel()
+        if shouldStart {
+            timer.resume()
+        } else {
+            timer.cancel()
+        }
+    }
+
+    private func cancelSecureInputWatchdog() {
+        let existing = stateLock.withLock { state -> DispatchSourceTimer? in
+            let timer = state.secureInputWatchdog
+            state.secureInputWatchdog = nil
+            return timer
+        }
+        existing?.cancel()
+    }
+
     private static let eventTapCallback: CGEventTapCallBack = { proxy, type, event, userInfo in
         guard let userInfo else {
             return Unmanaged.passUnretained(event)
@@ -247,6 +314,7 @@ public final class EventTapService: @unchecked Sendable {
         event: CGEvent
     ) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            cancelSecureInputWatchdog()
             let disabledState = stateLock.withLock { state -> (
                 tap: CFMachPort?,
                 tapLocation: CGEventTapLocation,
@@ -287,10 +355,18 @@ public final class EventTapService: @unchecked Sendable {
 
         let isF18Event = (type == .keyDown || type == .keyUp) &&
             keyCode == KeyCodeCatalog.capsLockMappedF18KeyCode
-        let shouldCheckPhysicalHyper = !isF18Event && stateLock.withLock { $0.stateMachine.isHyperPressed }
-        let isPhysicalHyperKeyDown: Bool? = shouldCheckPhysicalHyper
-            ? CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(KeyCodeCatalog.capsLockMappedF18KeyCode))
-            : nil
+        let (wasHyperPressed, currentTapLocation) = stateLock.withLock {
+            ($0.stateMachine.isHyperPressed, $0.activeTapLocation)
+        }
+        let isPhysicalHyperKeyDown = Self.resolvePhysicalHyperKeyState(
+            isF18Event: isF18Event,
+            isHyperPressed: wasHyperPressed,
+            tapLocation: currentTapLocation,
+            isSecureInputEnabled: IsSecureEventInputEnabled(),
+            sessionKeyStateProvider: {
+                CGEventSource.keyState(.hidSystemState, key: CGKeyCode(KeyCodeCatalog.capsLockMappedF18KeyCode))
+            }
+        )
 
         let outcome = stateLock.withLock { state -> (
             decision: HyperKeyDecision,
@@ -322,6 +398,14 @@ public final class EventTapService: @unchecked Sendable {
             }
 
             return (decision, state.activeTapLocation, matchedRule, state.onHyperStateChanged, state.onRuleTriggered)
+        }
+
+        if let hyperChanged = outcome.decision.hyperStateChanged {
+            if hyperChanged {
+                startSecureInputWatchdog()
+            } else {
+                cancelSecureInputWatchdog()
+            }
         }
 
         if let syntheticFlags = outcome.decision.syntheticFlagsEventFlags {

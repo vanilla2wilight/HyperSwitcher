@@ -18,7 +18,7 @@ struct MainWindowView: View {
     private var duplicateAppNames: Set<String> {
         var counts: [String: Int] = [:]
         for rule in appState.rules {
-            counts[rule.appName, default: 0] += 1
+            counts[rule.displayTitle, default: 0] += 1
         }
         return Set(counts.filter { $0.value > 1 }.keys)
     }
@@ -85,7 +85,7 @@ struct MainWindowView: View {
                 Text("HyperSwitcher")
                     .font(.title3.weight(.semibold))
                     .tracking(-0.3)
-                Text("Caps Lock Hyper 键与单键三态应用切换")
+                Text("Caps Lock Hyper 键 · 单应用与双应用工作区秒切")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -179,6 +179,18 @@ struct MainWindowView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(appState.hidutilErrorMessage != nil ? Color.red : (appState.isHidutilActive ? Color.green : Color.secondary.opacity(0.45)))
+                    .frame(width: 6.5, height: 6.5)
+                Text(
+                    appState.hidutilErrorMessage
+                        ?? (appState.isHidutilActive ? "Caps Lock → F18 (hidutil) 已激活" : "Caps Lock 默认未重映射")
+                )
+                .font(.caption2)
+                .foregroundStyle(appState.hidutilErrorMessage != nil ? .red : .secondary)
+            }
+
             HStack(spacing: 8) {
                 Button("重新检测") {
                     appState.refreshPermissions(promptIfNeeded: true)
@@ -230,13 +242,12 @@ struct MainWindowView: View {
                     }
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
-            )
+            .background(Color(nsColor: .controlBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                    .allowsHitTesting(false)
             )
         }
     }
@@ -250,7 +261,7 @@ struct MainWindowView: View {
             Text("暂无应用切换规则")
                 .font(.subheadline.weight(.medium))
 
-            Text("点击右上角「添加快捷键」，即可单键启动、隐藏或置顶任意应用。")
+            Text("点击右上角「添加快捷键」，即可绑定单应用切换或双应用工作区分屏。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -268,26 +279,27 @@ struct MainWindowView: View {
     private func ruleRow(_ rule: AppShortcutRule) -> some View {
         let conflicts = appState.conflicts(for: rule)
         let isHovered = hoveredRuleID == rule.id
-        let showBundleSubtitle = duplicateAppNames.contains(rule.appName)
+        let showBundleSubtitle = duplicateAppNames.contains(rule.displayTitle)
+        let bundleTooltip = rule.allBundleIdentifiers.joined(separator: " + ")
 
         return HStack(spacing: 12) {
-            Image(nsImage: AppIconCache.shared.icon(bundleIdentifier: rule.bundleIdentifier, appPath: rule.appPath))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 32, height: 32)
-                .opacity(rule.isEnabled ? 1.0 : 0.48)
+            ruleIconView(for: rule)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(rule.appName)
+                    Text(rule.displayTitle)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(rule.isEnabled ? .primary : .secondary)
                         .lineLimit(1)
 
+                    if rule.isWorkspaceRule {
+                        workspaceBadge(for: rule, isHovered: isHovered)
+                    }
+
                     ConflictBadgePill(conflicts: conflicts)
                 }
 
-                if rule.isFinder, let folder = rule.displayTargetFolder {
+                if rule.involvesFinder, let folder = rule.displayTargetFolder {
                     HStack(spacing: 4) {
                         Image(systemName: "folder.fill")
                             .font(.system(size: 9.5))
@@ -298,16 +310,16 @@ struct MainWindowView: View {
                     }
                     .foregroundStyle(.secondary)
                 } else if showBundleSubtitle {
-                    Text(rule.bundleIdentifier)
+                    Text(bundleTooltip)
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
             }
             .help(
-                rule.isFinder && rule.displayTargetFolder != nil
-                    ? "\(rule.bundleIdentifier) · \(rule.displayTargetFolder!)"
-                    : rule.bundleIdentifier
+                rule.involvesFinder && rule.displayTargetFolder != nil
+                    ? "\(bundleTooltip) · \(rule.displayTargetFolder!)"
+                    : bundleTooltip
             )
 
             Spacer(minLength: 8)
@@ -323,7 +335,7 @@ struct MainWindowView: View {
                             .background(Color.primary.opacity(0.06), in: Circle())
                     }
                     .buttonStyle(PressFeedbackButtonStyle())
-                    .help("立即切换 \(rule.appName)")
+                    .help("立即切换 \(rule.displayTitle)")
 
                     Button {
                         editingRule = rule
@@ -424,5 +436,84 @@ struct MainWindowView: View {
                 .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
         )
         .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
+    }
+
+    @ViewBuilder
+    private func ruleIconView(for rule: AppShortcutRule) -> some View {
+        if let secondary = rule.secondaryApp {
+            ZStack {
+                Image(nsImage: AppIconCache.shared.icon(bundleIdentifier: rule.bundleIdentifier, appPath: rule.appPath))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 21, height: 21)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color(nsColor: .controlBackgroundColor), lineWidth: 0.85)
+                    )
+                    .shadow(color: Color.black.opacity(0.12), radius: 1.5, y: 0.5)
+                    .offset(x: -5.5, y: -5.5)
+
+                Image(nsImage: AppIconCache.shared.icon(bundleIdentifier: secondary.bundleIdentifier, appPath: secondary.appPath))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 21, height: 21)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color(nsColor: .controlBackgroundColor), lineWidth: 1.0)
+                    )
+                    .shadow(color: Color.black.opacity(0.16), radius: 2, y: 1)
+                    .offset(x: 5.5, y: 5.5)
+            }
+            .frame(width: 32, height: 32)
+            .opacity(rule.isEnabled ? 1.0 : 0.48)
+        } else {
+            Image(nsImage: AppIconCache.shared.icon(bundleIdentifier: rule.bundleIdentifier, appPath: rule.appPath))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 32, height: 32)
+                .opacity(rule.isEnabled ? 1.0 : 0.48)
+        }
+    }
+
+    private func workspaceBadge(for rule: AppShortcutRule, isHovered: Bool) -> some View {
+        let ratio = rule.effectiveSplitRatio
+        let ratioText: String
+        if abs(ratio - 0.5) > 0.01 {
+            let first = Int((ratio * 100).rounded())
+            let second = 100 - first
+            ratioText = "\(first):\(second)"
+        } else {
+            ratioText = ""
+        }
+        let icon = rule.effectiveSplitLayout == .leftRight ? "rectangle.split.2x1" : "rectangle.split.1x2"
+        let labelText: String = {
+            if isHovered {
+                return ratioText
+            }
+            return ratioText.isEmpty
+                ? rule.effectiveSplitLayout.displayName
+                : "\(rule.effectiveSplitLayout.displayName) \(ratioText)"
+        }()
+
+        return HStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 9.5, weight: .semibold))
+            if !labelText.isEmpty {
+                Text(labelText)
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(Color.accentColor)
+        .padding(.horizontal, labelText.isEmpty ? 6 : 6.5)
+        .frame(height: 20)
+        .fixedSize(horizontal: true, vertical: true)
+        .background(Color.accentColor.opacity(0.10), in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.accentColor.opacity(0.22), lineWidth: 0.5)
+        )
     }
 }

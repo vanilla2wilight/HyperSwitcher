@@ -23,15 +23,47 @@ public protocol WorkspaceControlling {
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [RunningAppRepresentable]
     func applicationURL(forBundleIdentifier bundleIdentifier: String, fallbackPath: String) -> URL?
     func hasVisibleWindow(for app: RunningAppRepresentable) -> Bool
-    func openApplication(at url: URL)
+    func openApplication(at url: URL, activates: Bool)
     func openFinderWindow(customDirectoryPath: String?)
     func hideFinderWindowsFallback(for app: RunningAppRepresentable)
+    func isWorkspaceCurrentlyTiled(
+        primaryApp: RunningAppRepresentable,
+        secondaryApp: RunningAppRepresentable,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    ) -> Bool
+    func arrangeWorkspaceWindows(
+        primaryBundleID: String,
+        secondaryBundleID: String,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    )
 }
 
 public extension WorkspaceControlling {
+    func openApplication(at url: URL) {
+        openApplication(at: url, activates: true)
+    }
+
     func openNewFinderWindow() {
         openFinderWindow(customDirectoryPath: nil)
     }
+
+    func isWorkspaceCurrentlyTiled(
+        primaryApp: RunningAppRepresentable,
+        secondaryApp: RunningAppRepresentable,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    ) -> Bool {
+        false
+    }
+
+    func arrangeWorkspaceWindows(
+        primaryBundleID: String,
+        secondaryBundleID: String,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    ) {}
 }
 
 public final class SystemRunningApp: RunningAppRepresentable {
@@ -65,6 +97,8 @@ public final class SystemRunningApp: RunningAppRepresentable {
 
 public final class SystemWorkspaceController: WorkspaceControlling {
     public static let shared = SystemWorkspaceController()
+
+    private var pendingArrangeTask: Task<Void, Never>?
 
     public init() {}
 
@@ -120,36 +154,12 @@ public final class SystemWorkspaceController: WorkspaceControlling {
     }
 
     public func hasVisibleWindow(for app: RunningAppRepresentable) -> Bool {
-        let pid = app.processIdentifier
-        guard pid > 0 else { return false }
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let windowList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            return true
-        }
-        for info in windowList {
-            guard let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t, ownerPID == pid else {
-                continue
-            }
-            let layer = (info[kCGWindowLayer as String] as? Int) ?? 0
-            guard layer == 0 else { continue }
-
-            let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1.0
-            guard alpha > 0.01 else { continue }
-
-            guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsDict),
-                  bounds.width >= 80,
-                  bounds.height >= 60 else {
-                continue
-            }
-            return true
-        }
-        return false
+        WindowTiler.topWindowBounds(for: app.processIdentifier) != nil
     }
 
-    public func openApplication(at url: URL) {
+    public func openApplication(at url: URL, activates: Bool) {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
+        configuration.activates = activates
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in }
     }
 
@@ -228,6 +238,115 @@ public final class SystemWorkspaceController: WorkspaceControlling {
             _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
         }
     }
+
+    public func isWorkspaceCurrentlyTiled(
+        primaryApp: RunningAppRepresentable,
+        secondaryApp: RunningAppRepresentable,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    ) -> Bool {
+        guard let screen = WindowTiler.activeVisibleFrame() else {
+            return false
+        }
+        let frames = WindowTiler.computeSplitFrames(
+            visibleFrame: screen.visibleFrame,
+            primaryScreenHeight: screen.primaryScreenHeight,
+            layout: layout,
+            ratio: ratio
+        )
+        let primaryBounds = WindowTiler.topWindowBounds(for: primaryApp.processIdentifier)
+        let secondaryBounds = WindowTiler.topWindowBounds(for: secondaryApp.processIdentifier)
+        return WindowTiler.areWindowsApproximatelyTiled(
+            primaryBounds: primaryBounds,
+            secondaryBounds: secondaryBounds,
+            expectedPrimary: frames.primary,
+            expectedSecondary: frames.secondary
+        )
+    }
+
+    public func arrangeWorkspaceWindows(
+        primaryBundleID: String,
+        secondaryBundleID: String,
+        layout: WorkspaceSplitLayout,
+        ratio: Double
+    ) {
+        pendingArrangeTask?.cancel()
+        pendingArrangeTask = Task { @MainActor in
+            guard AXIsProcessTrusted(),
+                  let screen = WindowTiler.activeVisibleFrame() else {
+                return
+            }
+
+            let frames = WindowTiler.computeSplitFrames(
+                visibleFrame: screen.visibleFrame,
+                primaryScreenHeight: screen.primaryScreenHeight,
+                layout: layout,
+                ratio: ratio
+            )
+
+            var primaryTiled = false
+            var secondaryTiled = false
+
+            for _ in 0..<30 {
+                if Task.isCancelled { return }
+
+                let primaryApp = NSRunningApplication
+                    .runningApplications(withBundleIdentifier: primaryBundleID)
+                    .first { !$0.isTerminated }
+                let secondaryApp = NSRunningApplication
+                    .runningApplications(withBundleIdentifier: secondaryBundleID)
+                    .first { !$0.isTerminated }
+
+                if let secondaryApp {
+                    if secondaryApp.isHidden { _ = secondaryApp.unhide() }
+                    _ = secondaryApp.activate(options: [.activateAllWindows])
+                    secondaryTiled = WindowTiler.tileApplicationWindow(
+                        pid: secondaryApp.processIdentifier,
+                        to: frames.secondary
+                    )
+                }
+
+                if let primaryApp {
+                    if primaryApp.isHidden { _ = primaryApp.unhide() }
+                    _ = primaryApp.activate(options: [.activateAllWindows])
+                    primaryTiled = WindowTiler.tileApplicationWindow(
+                        pid: primaryApp.processIdentifier,
+                        to: frames.primary
+                    )
+                }
+
+                if primaryTiled && secondaryTiled {
+                    break
+                }
+
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+
+            if Task.isCancelled { return }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if Task.isCancelled { return }
+
+            // Settle pass to finalize window frames and ensure primary window keeps focus.
+            if let secondaryApp = NSRunningApplication
+                .runningApplications(withBundleIdentifier: secondaryBundleID)
+                .first(where: { !$0.isTerminated }) {
+                _ = secondaryApp.activate(options: [.activateAllWindows])
+                _ = WindowTiler.tileApplicationWindow(
+                    pid: secondaryApp.processIdentifier,
+                    to: frames.secondary
+                )
+            }
+            if let primaryApp = NSRunningApplication
+                .runningApplications(withBundleIdentifier: primaryBundleID)
+                .first(where: { !$0.isTerminated }) {
+                _ = primaryApp.activate(options: [.activateAllWindows])
+                _ = WindowTiler.tileApplicationWindow(
+                    pid: primaryApp.processIdentifier,
+                    to: frames.primary
+                )
+            }
+        }
+    }
 }
 
 public final class AppSwitcherCore {
@@ -238,12 +357,17 @@ public final class AppSwitcherCore {
     }
 
     public func toggleApplication(rule: AppShortcutRule) {
+        if let secondary = rule.secondaryApp {
+            toggleWorkspace(rule: rule, secondary: secondary)
+            return
+        }
+
         let runningApps = workspace.runningApplications(withBundleIdentifier: rule.bundleIdentifier)
             .filter { !$0.isTerminated }
 
         guard let app = runningApps.first else {
             if let url = workspace.applicationURL(forBundleIdentifier: rule.bundleIdentifier, fallbackPath: rule.appPath) {
-                workspace.openApplication(at: url)
+                workspace.openApplication(at: url, activates: true)
             }
             return
         }
@@ -286,7 +410,111 @@ public final class AppSwitcherCore {
         let activated = app.activate(options: [.activateAllWindows])
         if !activated || !workspace.hasVisibleWindow(for: app) {
             if let url = workspace.applicationURL(forBundleIdentifier: rule.bundleIdentifier, fallbackPath: rule.appPath) {
-                workspace.openApplication(at: url)
+                workspace.openApplication(at: url, activates: true)
+            }
+        }
+    }
+
+    private func toggleWorkspace(rule: AppShortcutRule, secondary: SecondaryAppTarget) {
+        let appA = workspace.runningApplications(withBundleIdentifier: rule.bundleIdentifier)
+            .first { !$0.isTerminated }
+        let appB = workspace.runningApplications(withBundleIdentifier: secondary.bundleIdentifier)
+            .first { !$0.isTerminated }
+
+        let aVisible = appA.map { !$0.isHidden && workspace.hasVisibleWindow(for: $0) } ?? false
+        let bVisible = appB.map { !$0.isHidden && workspace.hasVisibleWindow(for: $0) } ?? false
+        let frontmostID = workspace.frontmostApplication?.bundleIdentifier
+        let eitherFrontmost = (frontmostID == rule.bundleIdentifier) ||
+            (frontmostID == secondary.bundleIdentifier) ||
+            (appA?.isActive == true) ||
+            (appB?.isActive == true)
+
+        let alreadyTiled: Bool
+        if let appA, let appB {
+            alreadyTiled = workspace.isWorkspaceCurrentlyTiled(
+                primaryApp: appA,
+                secondaryApp: appB,
+                layout: rule.effectiveSplitLayout,
+                ratio: rule.effectiveSplitRatio
+            )
+        } else {
+            alreadyTiled = false
+        }
+
+        // Hide state: both visible, at least one frontmost, and already tiled -> hide non-frontmost first.
+        if aVisible && bVisible && eitherFrontmost && alreadyTiled, let appA, let appB {
+            let aIsFrontmost = (frontmostID == rule.bundleIdentifier) || appA.isActive
+            let hideOrder: [RunningAppRepresentable] = aIsFrontmost ? [appB, appA] : [appA, appB]
+            for targetApp in hideOrder {
+                if !targetApp.hide() {
+                    workspace.hideFinderWindowsFallback(for: targetApp)
+                }
+            }
+            return
+        }
+
+        // Launch / Show & Tile state
+        ensureAppReady(
+            runningApp: appA,
+            bundleIdentifier: rule.bundleIdentifier,
+            appPath: rule.appPath,
+            isFinder: rule.isFinder,
+            customFinderPath: rule.isFinder ? rule.customTargetPath : nil
+        )
+        ensureAppReady(
+            runningApp: appB,
+            bundleIdentifier: secondary.bundleIdentifier,
+            appPath: secondary.appPath,
+            isFinder: secondary.isFinder,
+            customFinderPath: (secondary.isFinder && !rule.isFinder) ? rule.customTargetPath : nil
+        )
+
+        if let appB {
+            if appB.isHidden { _ = appB.unhide() }
+            _ = appB.activate(options: [.activateAllWindows])
+        }
+        if let appA {
+            if appA.isHidden { _ = appA.unhide() }
+            _ = appA.activate(options: [.activateAllWindows])
+        }
+
+        workspace.arrangeWorkspaceWindows(
+            primaryBundleID: rule.bundleIdentifier,
+            secondaryBundleID: secondary.bundleIdentifier,
+            layout: rule.effectiveSplitLayout,
+            ratio: rule.effectiveSplitRatio
+        )
+    }
+
+    private func ensureAppReady(
+        runningApp: RunningAppRepresentable?,
+        bundleIdentifier: String,
+        appPath: String,
+        isFinder: Bool,
+        customFinderPath: String?
+    ) {
+        let hasCustomFinderPath = !(customFinderPath?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+
+        guard let app = runningApp else {
+            if isFinder && hasCustomFinderPath {
+                workspace.openFinderWindow(customDirectoryPath: customFinderPath)
+            } else if let url = workspace.applicationURL(forBundleIdentifier: bundleIdentifier, fallbackPath: appPath) {
+                workspace.openApplication(at: url, activates: false)
+            }
+            return
+        }
+
+        if app.isHidden {
+            _ = app.unhide()
+        }
+
+        if isFinder {
+            if !workspace.hasVisibleWindow(for: app) {
+                workspace.openFinderWindow(customDirectoryPath: hasCustomFinderPath ? customFinderPath : nil)
+            }
+        } else if !workspace.hasVisibleWindow(for: app) {
+            if let url = workspace.applicationURL(forBundleIdentifier: bundleIdentifier, fallbackPath: appPath) {
+                workspace.openApplication(at: url, activates: false)
             }
         }
     }

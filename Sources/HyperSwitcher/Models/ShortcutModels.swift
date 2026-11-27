@@ -60,6 +60,26 @@ public struct KeyModifiers: OptionSet, Codable, Hashable, Sendable {
         if contains(.command) { result += "⌘" }
         return result
     }
+
+    public var modifierCount: Int {
+        [KeyModifiers.control, .option, .shift, .command].reduce(0) { count, flag in
+            count + (contains(flag) ? 1 : 0)
+        }
+    }
+
+    public var isValidHyperSelection: Bool {
+        modifierCount >= 3
+    }
+
+    public var leftKeyDescriptions: String {
+        let ordered: [(KeyModifiers, String)] = [
+            (.shift, "Left ⇧"),
+            (.control, "Left ⌃"),
+            (.option, "Left ⌥"),
+            (.command, "Left ⌘")
+        ]
+        return ordered.compactMap { contains($0.0) ? $0.1 : nil }.joined(separator: " + ")
+    }
 }
 
 public struct KeyCombo: Codable, Hashable, Sendable {
@@ -80,7 +100,7 @@ public struct KeyCombo: Codable, Hashable, Sendable {
     }
 
     public var isValidForAppShortcut: Bool {
-        !modifiers.isEmpty && KeyCodeCatalog.isLetterOrDigit(keyCode)
+        (1...2).contains(modifiers.modifierCount) && KeyCodeCatalog.isLetterOrDigit(keyCode)
     }
 }
 
@@ -187,6 +207,52 @@ public enum KeyCodeCatalog: Sendable {
     }
 }
 
+public enum WorkspaceSplitLayout: String, Codable, CaseIterable, Hashable, Sendable {
+    case leftRight = "leftRight"
+    case topBottom = "topBottom"
+
+    public var displayName: String {
+        switch self {
+        case .leftRight: return "左右分屏"
+        case .topBottom: return "上下分屏"
+        }
+    }
+
+    public var primarySlotLabel: String {
+        switch self {
+        case .leftRight: return "左"
+        case .topBottom: return "上"
+        }
+    }
+
+    public var secondarySlotLabel: String {
+        switch self {
+        case .leftRight: return "右"
+        case .topBottom: return "下"
+        }
+    }
+}
+
+public struct SecondaryAppTarget: Codable, Hashable, Sendable {
+    public var appName: String
+    public var bundleIdentifier: String
+    public var appPath: String
+
+    public init(
+        appName: String,
+        bundleIdentifier: String,
+        appPath: String
+    ) {
+        self.appName = appName
+        self.bundleIdentifier = bundleIdentifier
+        self.appPath = appPath
+    }
+
+    public var isFinder: Bool {
+        bundleIdentifier == AppShortcutRule.finderBundleIdentifier
+    }
+}
+
 public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
     public static let finderBundleIdentifier = "com.apple.finder"
     public static let finderAppPath = "/System/Library/CoreServices/Finder.app"
@@ -198,6 +264,9 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
     public var shortcut: KeyCombo
     public var isEnabled: Bool
     public var customTargetPath: String?
+    public var secondaryApp: SecondaryAppTarget?
+    public var splitLayout: WorkspaceSplitLayout?
+    public var splitRatio: Double?
 
     public init(
         id: UUID = UUID(),
@@ -206,7 +275,10 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
         appPath: String,
         shortcut: KeyCombo,
         isEnabled: Bool = true,
-        customTargetPath: String? = nil
+        customTargetPath: String? = nil,
+        secondaryApp: SecondaryAppTarget? = nil,
+        splitLayout: WorkspaceSplitLayout? = nil,
+        splitRatio: Double? = nil
     ) {
         self.id = id
         self.appName = appName
@@ -215,10 +287,37 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
         self.shortcut = shortcut
         self.isEnabled = isEnabled
         self.customTargetPath = customTargetPath
+        self.secondaryApp = secondaryApp
+        self.splitLayout = splitLayout
+        self.splitRatio = splitRatio
     }
 
     public var isFinder: Bool {
         bundleIdentifier == Self.finderBundleIdentifier
+    }
+
+    public var isWorkspaceRule: Bool {
+        secondaryApp != nil
+    }
+
+    public var effectiveSplitLayout: WorkspaceSplitLayout {
+        splitLayout ?? .leftRight
+    }
+
+    public var effectiveSplitRatio: Double {
+        min(max(splitRatio ?? 0.5, 0.25), 0.75)
+    }
+
+    public var displayTitle: String {
+        secondaryApp.map { "\(appName) + \($0.appName)" } ?? appName
+    }
+
+    public var involvesFinder: Bool {
+        isFinder || (secondaryApp?.isFinder ?? false)
+    }
+
+    public var allBundleIdentifiers: [String] {
+        [bundleIdentifier] + (secondaryApp.map { [$0.bundleIdentifier] } ?? [])
     }
 
     public var displayTargetFolder: String? {
@@ -253,13 +352,37 @@ public struct AppShortcutRule: Codable, Identifiable, Hashable, Sendable {
 
 public struct AppConfig: Codable, Equatable, Sendable {
     public var hyperKeyEnabled: Bool
+    public var hyperModifiers: KeyModifiers
     public var rules: [AppShortcutRule]
+
+    private enum CodingKeys: String, CodingKey {
+        case hyperKeyEnabled
+        case hyperModifiers
+        case rules
+    }
 
     public init(
         hyperKeyEnabled: Bool = true,
+        hyperModifiers: KeyModifiers = .hyper,
         rules: [AppShortcutRule] = [AppShortcutRule.defaultSafariRule()]
     ) {
         self.hyperKeyEnabled = hyperKeyEnabled
+        self.hyperModifiers = hyperModifiers.isValidHyperSelection ? hyperModifiers : .hyper
         self.rules = rules
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.hyperKeyEnabled = try container.decodeIfPresent(Bool.self, forKey: .hyperKeyEnabled) ?? true
+        let decodedModifiers = try container.decodeIfPresent(KeyModifiers.self, forKey: .hyperModifiers) ?? .hyper
+        self.hyperModifiers = decodedModifiers.isValidHyperSelection ? decodedModifiers : .hyper
+        self.rules = try container.decodeIfPresent([AppShortcutRule].self, forKey: .rules) ?? [AppShortcutRule.defaultSafariRule()]
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(hyperKeyEnabled, forKey: .hyperKeyEnabled)
+        try container.encode(hyperModifiers, forKey: .hyperModifiers)
+        try container.encode(rules, forKey: .rules)
     }
 }

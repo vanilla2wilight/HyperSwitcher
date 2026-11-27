@@ -29,6 +29,10 @@ public final class AppState: ObservableObject {
         configStore.config.hyperKeyEnabled
     }
 
+    public var hyperModifiers: KeyModifiers {
+        configStore.config.hyperModifiers
+    }
+
     public var rules: [AppShortcutRule] {
         configStore.config.rules
     }
@@ -67,7 +71,7 @@ public final class AppState: ObservableObject {
 
         eventTapService.onRuleTriggered = { [weak self] rule in
             Task { @MainActor [weak self] in
-                self?.showToast("已切换 \(rule.appName)（\(rule.shortcut.displayString)）")
+                self?.showToast("已切换 \(rule.displayTitle)（\(rule.shortcut.displayString)）")
             }
         }
     }
@@ -81,6 +85,7 @@ public final class AppState: ObservableObject {
 
         eventTapService.updateConfig(
             hyperKeyEnabled: configStore.config.hyperKeyEnabled,
+            hyperModifiers: configStore.config.hyperModifiers,
             rules: configStore.config.rules
         )
         refreshPermissions(promptIfNeeded: false)
@@ -111,6 +116,7 @@ public final class AppState: ObservableObject {
             if !isTapActive {
                 eventTapService.updateConfig(
                     hyperKeyEnabled: configStore.config.hyperKeyEnabled,
+                    hyperModifiers: configStore.config.hyperModifiers,
                     rules: configStore.config.rules
                 )
                 isTapActive = eventTapService.start()
@@ -136,6 +142,7 @@ public final class AppState: ObservableObject {
         configStore.setHyperKeyEnabled(enabled)
         eventTapService.updateConfig(
             hyperKeyEnabled: enabled,
+            hyperModifiers: configStore.config.hyperModifiers,
             rules: configStore.config.rules
         )
 
@@ -146,6 +153,38 @@ public final class AppState: ObservableObject {
             isHyperPressed = false
             restoreHidutilMappingAsync(toastMessage: "已关闭 Hyper 键并恢复默认 Caps Lock")
         }
+    }
+
+    public func toggleHyperModifier(_ modifier: KeyModifiers) {
+        var next = configStore.config.hyperModifiers
+        if next.contains(modifier) {
+            next.remove(modifier)
+        } else {
+            next.insert(modifier)
+        }
+
+        guard next.isValidHyperSelection else {
+            showToast("Hyper 键至少需保留 3 个修饰键")
+            return
+        }
+
+        configStore.setHyperModifiers(next)
+        eventTapService.updateConfig(
+            hyperKeyEnabled: configStore.config.hyperKeyEnabled,
+            hyperModifiers: next,
+            rules: configStore.config.rules
+        )
+        showToast("Hyper 键已更新为 \(next.leftKeyDescriptions)")
+    }
+
+    public func resetHyperModifiersToDefault() {
+        configStore.setHyperModifiers(.hyper)
+        eventTapService.updateConfig(
+            hyperKeyEnabled: configStore.config.hyperKeyEnabled,
+            hyperModifiers: .hyper,
+            rules: configStore.config.rules
+        )
+        showToast("已还原默认 Hyper 修饰键组合")
     }
 
     public func reapplyHidutilIfNeeded() {
@@ -160,6 +199,7 @@ public final class AppState: ObservableObject {
         configStore.setHyperKeyEnabled(false)
         eventTapService.updateConfig(
             hyperKeyEnabled: false,
+            hyperModifiers: configStore.config.hyperModifiers,
             rules: configStore.config.rules
         )
         isHyperPressed = false
@@ -225,16 +265,16 @@ public final class AppState: ObservableObject {
     public func addOrUpdateRule(_ rule: AppShortcutRule) {
         if configStore.config.rules.contains(where: { $0.id == rule.id }) {
             configStore.updateRule(rule)
-            showToast("已更新规则：\(rule.appName)（\(rule.shortcut.displayString)）")
+            showToast("已更新规则：\(rule.displayTitle)（\(rule.shortcut.displayString)）")
         } else {
             configStore.addRule(rule)
-            showToast("已添加规则：\(rule.appName)（\(rule.shortcut.displayString)）")
+            showToast("已添加规则：\(rule.displayTitle)（\(rule.shortcut.displayString)）")
         }
         syncRulesToTapAndRefreshConflicts()
     }
 
     public func deleteRule(_ id: UUID) {
-        let removedName = configStore.config.rules.first(where: { $0.id == id })?.appName
+        let removedName = configStore.config.rules.first(where: { $0.id == id })?.displayTitle
         configStore.deleteRule(id: id)
         if let removedName {
             showToast("已删除规则：\(removedName)")
@@ -246,13 +286,13 @@ public final class AppState: ObservableObject {
         var updated = rule
         updated.isEnabled.toggle()
         configStore.updateRule(updated)
-        showToast("\(updated.isEnabled ? "已启用" : "已停用")：\(updated.appName)")
+        showToast("\(updated.isEnabled ? "已启用" : "已停用")：\(updated.displayTitle)")
         syncRulesToTapAndRefreshConflicts()
     }
 
     public func triggerRule(_ rule: AppShortcutRule) {
         AppSwitcher.toggleApplication(rule: rule)
-        showToast("已切换 \(rule.appName)（\(rule.shortcut.displayString)）")
+        showToast("已切换 \(rule.displayTitle)（\(rule.shortcut.displayString)）")
     }
 
     public func restoreDefaultSafariRuleIfMissing() {
@@ -306,6 +346,7 @@ public final class AppState: ObservableObject {
     private func syncRulesToTapAndRefreshConflicts() {
         eventTapService.updateConfig(
             hyperKeyEnabled: configStore.config.hyperKeyEnabled,
+            hyperModifiers: configStore.config.hyperModifiers,
             rules: configStore.config.rules
         )
         refreshAllRuleConflicts()
