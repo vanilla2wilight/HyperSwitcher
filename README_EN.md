@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/15f10bac-67cd-44a8-ad7d-8bd91b239c64
 
 👉 **[Download the latest DMG from GitHub Releases](../../releases/latest)**
 
-Download `HyperSwitcher-v1.2.0-macOS-universal.dmg` (supports both Apple Silicon M-series and Intel Macs). Optionally verify `SHA256SUMS.txt`:
+Download `HyperSwitcher-v1.2.1-macOS-universal.dmg` (supports both Apple Silicon M-series and Intel Macs). Optionally verify `SHA256SUMS.txt`:
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
@@ -41,7 +41,7 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ### 2. Drag to Applications
 
-1. Double-click `HyperSwitcher-v1.2.0-macOS-universal.dmg`.
+1. Double-click `HyperSwitcher-v1.2.1-macOS-universal.dmg`.
 2. Drag **`HyperSwitcher.app`** into the **`Applications`** folder alias, then eject the disk image.
 
 ### 3. Opening an Unnotarized Open-Source App (Gatekeeper)
@@ -155,7 +155,7 @@ swift test \
 chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_app.sh
 
-# 3. Package Universal DMG and SHA256SUMS.txt (outputs dist/HyperSwitcher-v1.2.0-macOS-universal.dmg)
+# 3. Package Universal DMG and SHA256SUMS.txt (outputs dist/HyperSwitcher-v1.2.1-macOS-universal.dmg)
 ./scripts/build_dmg.sh
 ```
 
@@ -180,7 +180,8 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 
 ## Changelog
 
-- **v1.2.0**: Added **Dual-App Workspace Split-Screen** (1 or 2 apps per rule, Left/Right &amp; Top/Bottom layouts, `50:50` / `60:40` / `40:60` ratios, slot swapping, and 3-state workspace toggle); added **customizable 3–4 left-modifier Hyper Key** and **1–2 modifier rule cap**; improved `.cghidEventTap` Hyper delivery, 250ms `IsSecureEventInputEnabled()` watchdog, `.maskAlphaShift` stripping, pre-existing Caps Lock mapping preservation, right-modifier retention on forced reset, and security/privacy hardening (`SafePlistLoader` / `ConfigStore` symlink guards, bounded `hidutil` execution, real-folder validation for Finder, fast-path non-keyboard events, and background conflict scanning).
+- **v1.2.1**: Adapted permission UI and documentation to **macOS 27+ "Device Control and Data Access"** (automatically displaying "Accessibility" on macOS 14–26); preserved/restored pre-existing custom non-`F18` Caps Lock mappings on toggle-off/exit, retained physical right-side modifiers across forced Hyper state resets, and deduplicated workspace app selection by `Bundle ID`; added bilingual Chinese/English READMEs and voiced 1080p promo videos.
+- **v1.2.0**: Added **Dual-App Workspace Split-Screen** (1 or 2 apps per rule, Left/Right &amp; Top/Bottom layouts, `50:50` / `60:40` / `40:60` ratios, slot swapping, and 3-state workspace toggle); added **customizable 3–4 left-modifier Hyper Key** and **1–2 modifier rule cap**; improved `.cghidEventTap` Hyper delivery, 250ms `IsSecureEventInputEnabled()` watchdog, `.maskAlphaShift` stripping, and security/privacy hardening (`SafePlistLoader` / `ConfigStore` symlink guards, bounded `hidutil` execution, real-folder validation for Finder, fast-path non-keyboard events, and background conflict scanning).
 - **v1.1.6**: Redesigned compact pill shortcut recorder; added custom target directory support for Finder; upgraded to `.cghidEventTap` with sequential left-modifier `flagsChanged` synthesis for full System Settings shortcut recording compatibility.
 - **v1.1.5**: Upgraded default Hyper Key to full 4-key left modifiers (`left_shift + left_control + left_option + left_command` / `⌃⌥⇧⌘`) with updated 4-keycap UI and menu bar status.
 - **v1.1.4**: Stripped `SecondaryFn (Fn)` flags from `F18` events to prevent triggering `Fn`-based voice dictation popups.

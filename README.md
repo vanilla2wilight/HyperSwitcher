@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/b0fb6272-9427-4a90-8908-e0407aec04c9
 
 👉 **[前往 GitHub Releases 免费下载最新 DMG 安装包](../../releases/latest)**
 
-下载 `HyperSwitcher-v1.2.0-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
+下载 `HyperSwitcher-v1.2.1-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
@@ -41,7 +41,7 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ### 2. 拖拽安装
 
-1. 双击打开 `HyperSwitcher-v1.2.0-macOS-universal.dmg`。
+1. 双击打开 `HyperSwitcher-v1.2.1-macOS-universal.dmg`。
 2. 将 **`HyperSwitcher.app`** 拖拽至右侧 **`Applications`** 文件夹替身，随后推出磁盘镜像。
 
 ### 3. 首次打开未公证开源应用的 Gatekeeper 放行说明
@@ -155,7 +155,7 @@ swift test \
 chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_app.sh
 
-# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.2.0-macOS-universal.dmg）
+# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.2.1-macOS-universal.dmg）
 ./scripts/build_dmg.sh
 ```
 
@@ -181,6 +181,7 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 
 ## 版本记录 (Changelog)
 
+- **v1.2.1**：适配 **macOS 27+「系统设置 → 隐私与安全 → 设备控制和数据访问」** 权限名称（在 macOS 14–26 上自动保持显示「辅助功能」）；修复并完善三项核心边界保护：退出或关闭映射时完整保留/恢复用户原有的自定义非 `F18` Caps Lock 映射、强制重置 Hyper 状态时保留物理按住的右侧修饰键、工作区双应用选择器按 `Bundle ID` 去重防自配对；新增中英文双语 README 与 1080p 旁白宣传片。
 - **v1.2.0**：新增**双应用「工作区」分屏切换 (`Workspace Split-Screen`)**（统一规则编辑器支持 1 或 2 个应用、左右/上下分屏布局、50:50 / 60:40 / 40:60 比例预设、槽位互换与工作区三态联动）；支持**自定义 3–4 键左修饰 Hyper 组合**（点击键帽自由切换并可还原默认）与**应用切换快捷键 1–2 修饰键上限约束**（与 Hyper 键清晰隔离）；修复 `.cghidEventTap` 下 Hyper + 按键传递并加入 `IsSecureEventInputEnabled()` 250ms 安全输入自愈及 `.maskAlphaShift` 剥离；打磨卡片对齐与列表圆角裁切细节；完成发布前安全/隐私加固与代码精简（`SafePlistLoader` / `ConfigStore` 符号链接拦截、`hidutil` 受限环境与有界读取、访达真实目录校验、`CGEventTap` 非键盘事件快速放行、后台异步冲突检测及 `NSSupportsAutomaticGraphicsSwitching` 支持）。
 - **v1.1.6**：优化规则编辑弹窗中的快捷键录制器为紧凑集成胶囊样式（内置清除/取消图标）；访达（Finder）支持自定义打开目录（支持快速选择主目录/桌面/下载/文稿或任意文件夹）；事件拦截升级为硬件级 `.cghidEventTap`（自动回退 `.cgSessionEventTap`）并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，兼容 macOS 系统快捷键及系统设置录制。
 - **v1.1.5**：将 Caps Lock Hyper 键升级为完整 4 键左修饰键组合 `left_shift + left_control + left_option + left_command`（`⌃⌥⇧⌘`），同步更新主界面 4 键帽视觉指示与菜单栏状态文案。

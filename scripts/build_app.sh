@@ -31,26 +31,19 @@ if [[ ! -f "$ICON_PATH" || "$REGEN_ICON" -eq 1 ]]; then
 fi
 
 echo "[1/4] Building ${APP_NAME} (Universal release: arm64 + x86_64)..."
-swift build -c release --arch arm64
-swift build -c release --arch x86_64
+swift build -c release --arch arm64 --arch x86_64
 
-ARM_BIN="$(swift build -c release --arch arm64 --show-bin-path)/$APP_NAME"
-X86_BIN="$(swift build -c release --arch x86_64 --show-bin-path)/$APP_NAME"
+UNIVERSAL_BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
 
-if [[ ! -x "$ARM_BIN" ]]; then
-  echo "Error: compiled arm64 binary not found at $ARM_BIN" >&2
-  exit 1
-fi
-
-if [[ ! -x "$X86_BIN" ]]; then
-  echo "Error: compiled x86_64 binary not found at $X86_BIN" >&2
+if [[ ! -x "$UNIVERSAL_BIN" ]]; then
+  echo "Error: compiled Universal binary not found at $UNIVERSAL_BIN" >&2
   exit 1
 fi
 
 echo "[2/4] Assembling Universal app bundle at $APP_BUNDLE..."
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
-lipo -create "$ARM_BIN" "$X86_BIN" -output "$MACOS_DIR/$APP_NAME"
+cp "$UNIVERSAL_BIN" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 lipo -info "$MACOS_DIR/$APP_NAME"
 cp "$ICON_PATH" "$RESOURCES_DIR/AppIcon.icns"
@@ -78,9 +71,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.0</string>
+    <string>1.2.1</string>
     <key>CFBundleVersion</key>
-    <string>12</string>
+    <string>13</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
