@@ -15,6 +15,15 @@
 
 HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)** 映射，并结合类似 Raycast 的 **单键三态秒切** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
 
+<div align="center">
+  <a href="promo/hyperswitcher_hybrid_promo_26s.mp4">
+    <img src="docs/assets/promo-cover.png" width="760" alt="观看 HyperSwitcher 26 秒高清中文宣传片" />
+  </a>
+  <p>
+    <sub>🎬 <a href="promo/hyperswitcher_hybrid_promo_26s.mp4"><strong>点击观看 26 秒 1080p 中文旁白宣传片</strong></a>（建议开启声音）</sub>
+  </p>
+</div>
+
 ---
 
 ## 免费下载与安装 (Download & Install)
