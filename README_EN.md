@@ -19,10 +19,10 @@
 
 HyperSwitcher is a lightweight macOS utility written in pure native Swift, AppKit, and SwiftUI. Built entirely on macOS's built-in **`hidutil` + `CGEventTap`**, it remaps **Caps Lock → Hyper Key (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)**, pairs it with Raycast-style **3-state single-shortcut app toggling** and **dual-app workspace split-screen tiling**, and guards your bindings with **4-layer real-time shortcut conflict detection**—with zero kernel extensions, zero DriverKit virtual devices, and no `root` background daemons.
 
-https://github.com/user-attachments/assets/fc728ec6-c266-4ddc-a64f-3eb04a820b80
+https://github.com/user-attachments/assets/15f10bac-67cd-44a8-ad7d-8bd91b239c64
 
 <p align="center">
-  <sub>🎬 26-second 1080p Promo Video with English Voiceover (click the top-right speaker icon to unmute)</sub>
+  <sub>🎬 English Promo Video (click the top-right speaker icon to unmute)</sub>
 </p>
 
 ---
