@@ -16,12 +16,12 @@ struct PermissionBannerView: View {
                         Text(
                             appState.isAccessibilityTrusted
                                 ? "全局事件监听未启动"
-                                : "需要开启「辅助功能」权限"
+                                : "需要开启「\(AppState.systemPermissionDisplayName)」权限"
                         )
                         .font(.subheadline.weight(.semibold))
 
                         Text(
-                            "自编译 macOS 应用拦截全局按键需在「系统设置 → 隐私与安全性 → 辅助功能」授权（若遇到 System & App Protection Override 提示请一并允许）。纯本地运行，无网络、无内核驱动、无需 root。"
+                            "自编译 macOS 应用拦截全局按键需在「系统设置 → 隐私与安全 → \(AppState.systemPermissionDisplayName)」授权（若遇到 System & App Protection Override 提示请一并允许）。纯本地运行，无网络、无内核驱动、无需 root。"
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)

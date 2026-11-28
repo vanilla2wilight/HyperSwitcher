@@ -54,11 +54,11 @@ Because this personal open-source project is ad-hoc signed rather than notarized
   xattr -cr /Applications/HyperSwitcher.app
   ```
 
-### 4. One-Time Accessibility Permission
+### 4. One-Time Device Control and Data Access Permission (Accessibility on Earlier macOS)
 
-HyperSwitcher runs **100% locally offline**. Intercepting global key events requires a one-time macOS Accessibility grant:
+HyperSwitcher runs **100% locally offline**. Intercepting global key events requires a one-time macOS **Device Control and Data Access** grant (named **Accessibility** on macOS 26 and earlier):
 
-1. If an orange banner appears on first launch, click **"Open System Settings"** (or navigate to **System Settings → Privacy &amp; Security → Accessibility**).
+1. If an orange banner appears on first launch, click **"Open System Settings"** (or navigate to **System Settings → Privacy &amp; Security → Device Control and Data Access**, or **Accessibility** on macOS 26 and earlier).
 2. Enable the toggle next to **`HyperSwitcher`** (on macOS 27+, approve the **System &amp; App Protection Override** confirmation sheet if prompted).
 3. Return to HyperSwitcher and click **"Recheck"**—once the top status pill turns green (**`● Ready`**), you're good to go.
 
@@ -71,7 +71,7 @@ If all you want is turning Caps Lock into a reliable Hyper Key and jumping betwe
 | Dimension | HyperSwitcher | Karabiner-Elements |
 | :--- | :--- | :--- |
 | **Core Mechanism** | Built-in `hidutil` + `CGEventTap` | Installs DriverKit virtual HID keyboard driver |
-| **Privilege Model** | Standard user Accessibility permission only (**no `root`**) | System Extension approval + `root` privileged daemons |
+| **Privilege Model** | Standard user **Device Control and Data Access** (Accessibility) permission only (**no `root`**) | System Extension approval + `root` privileged daemons |
 | **3-State App &amp; Workspace Switch** | **Out of the box**: Launch / Focus / Hide (single app, dual-app split-screen &amp; custom Finder folders) | Requires hand-written JSON complex modifications or shell scripts |
 | **Conflict Detection** | Built-in 4-layer async conflict scanner (system hotkeys, app menus, internal duplicates) | No built-in visual conflict detector |
 | **Code Footprint &amp; Auditability** | Compact pure Swift codebase, zero network access, easy to build from source | Large multi-process C++ driver architecture |
@@ -159,20 +159,20 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_dmg.sh
 ```
 
-> **Tip**: `scripts/build_app.sh` ad-hoc signs the bundle with a stable `CFBundleIdentifier` (`com.bowen.HyperSwitcher`) so macOS TCC Accessibility grants remain as stable as possible across local rebuilds.
+> **Tip**: `scripts/build_app.sh` ad-hoc signs the bundle with a stable `CFBundleIdentifier` (`com.bowen.HyperSwitcher`) so macOS TCC Device Control and Data Access (Accessibility) grants remain as stable as possible across local rebuilds.
 
 ---
 
 ## Troubleshooting
 
 - **Recording Hyper shortcuts (e.g. `Caps Lock + Letter`) in macOS System Settings → Keyboard → Keyboard Shortcuts**
-  - Starting in `v1.1.6`, HyperSwitcher uses `.cghidEventTap` (with automatic `.cgSessionEventTap` fallback) and posts ordered left-modifier `flagsChanged` steps so System Settings and third-party launchers detect Hyper chords cleanly. Grant Accessibility / Input Monitoring in **System Settings → Privacy &amp; Security** if prompted.
+  - Starting in `v1.1.6`, HyperSwitcher uses `.cghidEventTap` (with automatic `.cgSessionEventTap` fallback) and posts ordered left-modifier `flagsChanged` steps so System Settings and third-party launchers detect Hyper chords cleanly. Grant **Device Control and Data Access** (or **Accessibility** on earlier macOS) / **Input Monitoring** in **System Settings → Privacy &amp; Security** if prompted.
 - **Pressing Caps Lock previously triggered WeChat's `Fn` voice-input prompt**
   - macOS attaches `SecondaryFn (Fn)` flags to hardware `F18` events by default. Since `v1.1.4`, HyperSwitcher strips non-standard flags (keeping only standard/device `Shift`, `Control`, `Option`, and `Command` masks) and posts synthetic modifier steps with left modifier key codes so `Fn` hotkeys never misfire.
 - **Caps Lock still toggles uppercase instead of acting as Hyper**
   - Ensure the Hyper Key switch is turned on in the main window, click the top-right status pill (`● Ready`) to inspect live `hidutil` and `CGEventTap` diagnostics, or check `hidutil property --get UserKeyMapping` in Terminal.
 - **Shortcuts aren't responding**
-  - Confirm the top status pill shows green **`● Ready`** (re-toggle `HyperSwitcher` in **System Settings → Privacy &amp; Security → Accessibility** if you overwrote an older `.app` build) and verify no shortcut recorder is currently active.
+  - Confirm the top status pill shows green **`● Ready`** (re-toggle `HyperSwitcher` in **System Settings → Privacy &amp; Security → Device Control and Data Access**—or **Accessibility** on macOS 26 and earlier—if you overwrote an older `.app` build) and verify no shortcut recorder is currently active.
 - **Caps Lock stays remapped after a force-kill (`SIGKILL`)**
   - Relaunch HyperSwitcher and toggle Hyper Key off before quitting, or run `hidutil property --set '{"UserKeyMapping":[]}'` in Terminal.
 

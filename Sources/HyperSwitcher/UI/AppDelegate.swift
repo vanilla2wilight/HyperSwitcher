@@ -174,8 +174,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         menu.addItem(statusHeader)
 
         let permissionTitle = (appState.isAccessibilityTrusted && appState.isTapActive)
-            ? "辅助功能：已就绪"
-            : "辅助功能：未授权或未启动"
+            ? "\(AppState.systemPermissionDisplayName)：已就绪"
+            : "\(AppState.systemPermissionDisplayName)：未授权或未启动"
         let permissionItem = NSMenuItem(title: permissionTitle, action: nil, keyEquivalent: "")
         permissionItem.isEnabled = false
         menu.addItem(permissionItem)

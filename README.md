@@ -48,17 +48,17 @@ shasum -a 256 -c SHA256SUMS.txt
 
 由于个人开源项目未使用付费 Apple Developer 证书进行公证（Notarization），首次从「应用程序」启动时 macOS Gatekeeper 可能会拦截提示。可通过以下任一方式放行：
 
-- **图形界面方式**：尝试打开一次后，打开 **系统设置 → 隐私与安全性**，滚动至底部安全性区域，点击 **「仍要打开」** 并输入密码确认。
+- **图形界面方式**：尝试打开一次后，打开 **系统设置 → 隐私与安全**，滚动至底部安全性区域，点击 **「仍要打开」** 并输入密码确认。
 - **终端一行放行（移除下载隔离属性）**：
   ```bash
   xattr -cr /Applications/HyperSwitcher.app
   ```
 
-### 4. 一次性「辅助功能 (Accessibility)」授权
+### 4. 一次性「设备控制和数据访问」授权（旧版 macOS 为「辅助功能」）
 
-HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开启 macOS 辅助功能权限：
+HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开启 macOS **设备控制和数据访问**（macOS 26 及更早版本显示为 **辅助功能**）权限：
 
-1. 启动后若顶部出现橙色提示横幅，点击 **「前往系统设置授权」**（或前往 **系统设置 → 隐私与安全性 → 辅助功能**）。
+1. 启动后若顶部出现橙色提示横幅，点击 **「前往系统设置授权」**（或前往 **系统设置 → 隐私与安全 → 设备控制和数据访问**；macOS 26 及更早版本为 **辅助功能**）。
 2. 在列表中打开 **`HyperSwitcher`** 开关（macOS 27+ 环境下如遇到 **System & App Protection Override** 安全确认提示，按系统弹窗引导允许即可）。
 3. 返回应用点击 **「重新检测」**，状态胶囊变为绿色 **`● 已就绪`** 且横幅自动收起即可使用。
 
@@ -71,7 +71,7 @@ HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开�
 | 对比维度 | HyperSwitcher | Karabiner-Elements |
 | :--- | :--- | :--- |
 | **底层实现** | 系统原生 `hidutil` + `CGEventTap` | 安装 DriverKit 虚拟 HID 设备驱动 |
-| **权限模型** | 仅需普通用户「辅助功能」权限，**无需 `root`** | 需要系统扩展授权与 `root` 后台守护进程 |
+| **权限模型** | 仅需普通用户「设备控制和数据访问」（旧版称「辅助功能」）权限，**无需 `root`** | 需要系统扩展授权与 `root` 后台守护进程 |
 | **应用三态秒切** | **开箱即用**：启动 / 隐藏 / 置顶切换（支持单应用、双应用工作区分屏及访达自定义目录） | 需手动编写复杂 JSON 规则或脚本 |
 | **冲突检测** | 内置四层实时冲突检测（系统热键/应用菜单/规则重复） | 无内置可视化冲突检测 |
 | **代码体量与审计** | 纯 Swift 开源代码，无网络请求，易于自行编译审查 | 庞大 C++ 驱动与多进程架构 |
@@ -159,21 +159,21 @@ chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_dmg.sh
 ```
 
-> **提示**：`scripts/build_app.sh` 会固定使用 `CFBundleIdentifier` (`com.bowen.HyperSwitcher`) 执行 ad-hoc 签名，确保本地重复构建覆盖后 macOS TCC 辅助功能权限记录尽量保持稳定。
+> **提示**：`scripts/build_app.sh` 会固定使用 `CFBundleIdentifier` (`com.bowen.HyperSwitcher`) 执行 ad-hoc 签名，确保本地重复构建覆盖后 macOS TCC「设备控制和数据访问」（旧版为「辅助功能」）权限记录尽量保持稳定。
 
 ---
 
 ## 常见问题排查
 
 - **在「系统设置 → 键盘 → 键盘快捷键」中录制 Hyper 组合键（如 `Caps Lock + 字母`）**
-  - `v1.1.6` 将全局事件拦截升级为硬件级 `.cghidEventTap`（若无输入监控权限则自动回退 `.cgSessionEventTap`），并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，使系统设置及 macOS 全局快捷键能够准确识别并录制 Hyper 键组合。首次更新后如系统提示需要「输入监控」或「辅助功能」权限，请在 **系统设置 → 隐私与安全性** 中为 `HyperSwitcher` 放行。
+  - `v1.1.6` 将全局事件拦截升级为硬件级 `.cghidEventTap`（若无输入监控权限则自动回退 `.cgSessionEventTap`），并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，使系统设置及 macOS 全局快捷键能够准确识别并录制 Hyper 键组合。首次更新后如系统提示需要「输入监控」或「设备控制和数据访问」（旧版为「辅助功能」）权限，请在 **系统设置 → 隐私与安全** 中为 `HyperSwitcher` 放行。
 
 - **按下 Caps Lock 时旧版本曾弹出微信「语音输入 / 麦克风权限未开启」提示**
   - 在 macOS 底层，`F18` 功能键事件会默认附带 `SecondaryFn (Fn)` 标志位；`v1.1.4` 起 HyperSwitcher 在合成修饰键事件时已严格过滤非标准标志位（仅保留 `Shift` / `Control` / `Option` / `Command`）并改用 `kVK_Command` 键码，彻底避免误触微信 4.2 默认的 `Fn` 语音输入热键。如仍有需要，也可在 **微信 → 设置 → 快捷键 → 语音输入** 中自行修改或关闭该全局热键。
 - **Caps Lock 没有触发 Hyper 键，而是切换了大小写或无反应**
   - 检查主界面 Hyper 键开关是否为开启状态，也可直接点击窗口右上角状态胶囊（如 `● 已就绪`）查看实时 `hidutil` 映射与 `CGEventTap` 状态详情，或在终端执行 `hidutil property --get UserKeyMapping` 查看当前映射。
 - **快捷键按下后无响应**
-  - 确认顶部状态胶囊为绿色 **`● 已就绪`**（如覆盖安装后权限失效，请在 **系统设置 → 隐私与安全性 → 辅助功能** 中重新勾选一次 `HyperSwitcher`），并确认未处于快捷键录制状态。
+  - 确认顶部状态胶囊为绿色 **`● 已就绪`**（如覆盖安装后权限失效，请在 **系统设置 → 隐私与安全 → 设备控制和数据访问**［macOS 26 及更早版本为 **辅助功能**］中重新开关一次 `HyperSwitcher`），并确认未处于快捷键录制状态。
 - **异常强制退出后 Caps Lock 仍处于映射状态**
   - 重新打开一次 HyperSwitcher 并关闭右上角 Hyper 键开关后再退出，或在终端执行 `hidutil property --set '{"UserKeyMapping":[]}'`。
 

@@ -130,6 +130,12 @@ public final class AppState: ObservableObject {
         refreshHidutilStatusAsync()
     }
 
+    public static var systemPermissionDisplayName: String {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+            ? "设备控制和数据访问"
+            : "辅助功能"
+    }
+
     public func openAccessibilitySettings() {
         guard let url = URL(
             string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
