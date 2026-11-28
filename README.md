@@ -9,6 +9,10 @@
     <img src="https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6" />
     <img src="https://img.shields.io/badge/License-MIT-34C759?style=flat-square" alt="License: MIT" />
   </p>
+
+  <p>
+    <strong>简体中文</strong> · <a href="README_EN.md">English</a>
+  </p>
 </div>
 
 ---

@@ -1,0 +1,37 @@
+[
+  {
+    "id": "vo_en_01",
+    "start": 0.35,
+    "max_dur": 4.25,
+    "text": "Unlock your idle Caps Lock as a native macOS Hyper Key.",
+    "actual_dur": 3.622
+  },
+  {
+    "id": "vo_en_02",
+    "start": 5.35,
+    "max_dur": 4.75,
+    "text": "Customize three or four modifiers, with live keycap and menu bar sync.",
+    "actual_dur": 4.588
+  },
+  {
+    "id": "vo_en_03",
+    "start": 10.8,
+    "max_dur": 5.3,
+    "text": "Toggle any app with one shortcut, or snap two apps into a split-screen workspace.",
+    "actual_dur": 5.067
+  },
+  {
+    "id": "vo_en_04",
+    "start": 16.8,
+    "max_dur": 4.3,
+    "text": "Four-layer conflict detection keeps system shortcuts safe.",
+    "actual_dur": 3.151
+  },
+  {
+    "id": "vo_en_05",
+    "start": 21.8,
+    "max_dur": 3.75,
+    "text": "HyperSwitcher. Zero drivers, native Swift, free and open source.",
+    "actual_dur": 4.037
+  }
+]

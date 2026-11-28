@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0" />
+  <title>HyperSwitcher Promo Renderer (1920x1080)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #080A0F;
+      color: #F5F7FA;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans CJK SC", "DejaVu Sans", sans-serif;
+      user-select: none;
+    }
+
+    #stage {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: radial-gradient(1200px 680px at 50% 42%, #131926 0%, #090C12 62%, #06080C 100%);
+    }
+
+    /* Subtle filmic ambient vignette */
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, transparent 58%, rgba(0, 0, 0, 0.55) 100%);
+      z-index: 50;
+    }
+
+    .scene {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity, transform;
+    }
+
+    /* Typography helpers */
+    .scene-header {
+      text-align: center;
+      margin-bottom: 44px;
+      z-index: 5;
+    }
+
+    .eyebrow {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #4DA3FF;
+      margin-bottom: 12px;
+    }
+
+    .headline {
+      font-size: 54px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #F7F9FC;
+      line-height: 1.16;
+    }
+
+    .subhead {
+      margin-top: 14px;
+      font-size: 23px;
+      font-weight: 400;
+      color: #9AA4B5;
+      letter-spacing: -0.005em;
+    }
+
+    .mono {
+      font-family: "SF Mono", "DejaVu Sans Mono", monospace;
+    }
+
+    /* Physical MacBook Keyboard Deck (Scene 1) */
+    .kbd-deck {
+      position: relative;
+      width: 1180px;
+      padding: 36px 40px;
+      border-radius: 28px;
+      background: linear-gradient(180deg, #1B202B 0%, #12161F 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow:
+        0 40px 90px rgba(0, 0, 0, 0.72),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 0 -2px 8px rgba(0, 0, 0, 0.6);
+    }
+
+    .kbd-well {
+      background: #0B0D12;
+      border-radius: 18px;
+      padding: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .kbd-row {
+      display: flex;
+      gap: 12px;
+      height: 86px;
+    }
+
+    .phys-key {
+      position: relative;
+      background: linear-gradient(180deg, #1F2430 0%, #171B24 100%);
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow:
+        0 5px 0 #080A0E,
+        0 8px 14px rgba(0, 0, 0, 0.6),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      color: #D7DFEC;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 16px;
+      font-size: 18px;
+      font-weight: 500;
+      transition: none;
+    }
+
+    .phys-key.dim {
+      opacity: 0.42;
+    }
+
+    .phys-key.active-caps {
+      background: linear-gradient(180deg, #0A84FF 0%, #0066CC 100%);
+      border-color: rgba(140, 205, 255, 0.65);
+      color: #FFFFFF;
+      box-shadow:
+        0 1px 0 #003E80,
+        0 0 34px rgba(10, 132, 255, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+
+    .phys-key.active-mod {
+      background: linear-gradient(180deg, rgba(10, 132, 255, 0.28) 0%, rgba(10, 132, 255, 0.16) 100%);
+      border-color: rgba(77, 163, 255, 0.72);
+      color: #FFFFFF;
+      box-shadow:
+        0 2px 0 #081A30,
+        0 0 24px rgba(10, 132, 255, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+
+    .caps-led {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #2C3340;
+    }
+
+    .caps-led.on {
+      background: #30D158;
+      box-shadow: 0 0 10px #30D158;
+    }
+
+    /* Pipeline trace bar under keyboard */
+    .trace-bar {
+      margin-top: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      font-size: 18px;
+      color: #8E99AB;
+    }
+
+    .trace-node {
+      padding: 10px 18px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #B6C0D1;
+      font-size: 16px;
+    }
+
+    .trace-node.lit {
+      background: rgba(10, 132, 255, 0.15);
+      border-color: rgba(10, 132, 255, 0.48);
+      color: #EAF4FF;
+    }
+
+    /* Scene 2: Authentic macOS Menu Bar + MainWindowView */
+    .macos-menubar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 38px;
+      padding: 0 24px;
+      background: rgba(20, 24, 34, 0.82);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 15px;
+      font-weight: 500;
+      color: #E5EAF2;
+      z-index: 20;
+    }
+
+    .menubar-left, .menubar-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .menubar-hs-pill {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 24px;
+      border-radius: 6px;
+      color: #F5F7FA;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .menubar-hs-pill.active {
+      background: #FFFFFF;
+      color: #0D111A;
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.35);
+    }
+
+    /* Authentic MainWindowView scaled 1.48x for 1080p clarity */
+    .hs-window {
+      width: 980px;
+      border-radius: 20px;
+      background: #1A1E28;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow:
+        0 40px 100px rgba(0, 0, 0, 0.72),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .hs-titlebar {
+      padding: 18px 24px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 9px;
+      margin-right: 8px;
+    }
+    .tl { width: 13px; height: 13px; border-radius: 50%; }
+    .tl.r { background: #FF5F57; }
+    .tl.y { background: #FEBC2E; }
+    .tl.g { background: #28C840; }
+
+    .hs-app-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(48, 209, 88, 0.13);
+      border: 1px solid rgba(48, 209, 88, 0.28);
+      color: #30D158;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #30D158;
+    }
+
+    .primary-btn {
+      padding: 9px 18px;
+      border-radius: 11px;
+      background: #0A84FF;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .hs-body {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .hs-card {
+      padding: 22px 24px;
+      border-radius: 18px;
+      background: #232836;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .hs-card.hyper-lit {
+      border-color: rgba(10, 132, 255, 0.65);
+      box-shadow: 0 0 32px rgba(10, 132, 255, 0.14);
+    }
+
+    /* SculptedKeycapView faithful replica */
+    .keycap-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .sculpted-keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-width: 42px;
+      height: 42px;
+      padding: 0 15px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: 0 2px 3px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      color: #F2F5FA;
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .sculpted-keycap.selected {
+      background: linear-gradient(180deg, rgba(10, 132, 255, 0.20) 0%, rgba(10, 132, 255, 0.12) 100%);
+      border-color: rgba(10, 132, 255, 0.58);
+      color: #5EB0FF;
+    }
+
+    .sculpted-keycap.pressed {
+      background: linear-gradient(180deg, #1E8FFF 0%, #0A84FF 100%);
+      border-color: rgba(165, 214, 255, 0.9);
+      color: #FFFFFF;
+      box-shadow: 0 1px 8px rgba(10, 132, 255, 0.42);
+      transform: scale(0.95) translateY(1.5px);
+    }
+
+    .sculpted-keycap.compact {
+      height: 34px;
+      min-width: 34px;
+      padding: 0 11px;
+      font-size: 15px;
+      border-radius: 8px;
+    }
+
+    .macos-switch {
+      width: 52px;
+      height: 30px;
+      border-radius: 999px;
+      background: #30D158;
+      padding: 3px;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+    .macos-switch-knob {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    .rules-table {
+      border-radius: 18px;
+      background: #232836;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+    }
+
+    .rule-item {
+      display: flex;
+      align-items: center;
+      padding: 15px 22px;
+      gap: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .rule-item:last-child { border-bottom: none; }
+
+    .app-badge-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: #FFF;
+      flex-shrink: 0;
+    }
+
+    .ws-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(10, 132, 255, 0.14);
+      border: 1px solid rgba(10, 132, 255, 0.32);
+      color: #5EB0FF;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    /* Scene 3: Desktop Workspace Split-Screen Stage */
+    .desktop-screen {
+      position: relative;
+      width: 1460px;
+      height: 700px;
+      border-radius: 22px;
+      background: linear-gradient(145deg, #121A2B 0%, #0C121E 55%, #0E1726 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.76);
+      overflow: hidden;
+      padding: 16px;
+    }
+
+    .app-win {
+      position: absolute;
+      border-radius: 14px;
+      background: #181C26;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .app-win-bar {
+      height: 38px;
+      padding: 0 14px;
+      background: #202532;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      color: #AEB7C8;
+    }
+
+    .hud-shortcut {
+      position: absolute;
+      bottom: 26px;
+      right: 28px;
+      padding: 10px 18px;
+      border-radius: 14px;
+      background: rgba(15, 19, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 30;
+    }
+
+    .floating-toast {
+      position: absolute;
+      bottom: 26px;
+      left: 28px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: rgba(24, 29, 40, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 600;
+      color: #F5F7FA;
+      z-index: 35;
+    }
+
+    /* Scene 4: 4-Layer Conflict Detector */
+    .conflict-modal {
+      width: 960px;
+      border-radius: 22px;
+      background: #1B202C;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.74);
+      padding: 32px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .recorder-box {
+      height: 88px;
+      border-radius: 16px;
+      background: #12161F;
+      border: 1.5px solid rgba(10, 132, 255, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 26px;
+    }
+
+    .layer-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .layer-card {
+      padding: 16px;
+      border-radius: 14px;
+      background: #232938;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .alert-banner {
+      padding: 18px 22px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 18px;
+    }
+
+    .alert-warn {
+      background: rgba(255, 159, 10, 0.12);
+      border: 1px solid rgba(255, 159, 10, 0.36);
+      color: #FFB340;
+    }
+
+    .alert-ok {
+      background: rgba(48, 209, 88, 0.12);
+      border: 1px solid rgba(48, 209, 88, 0.36);
+      color: #30D158;
+    }
+
+    /* Scene 5: Outro End Card */
+    .outro-icon-wrap {
+      position: relative;
+      width: 184px;
+      height: 184px;
+      margin-bottom: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .outro-glow {
+      position: absolute;
+      inset: -30px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(10, 132, 255, 0.34) 0%, transparent 70%);
+      filter: blur(18px);
+    }
+
+    .spec-row {
+      display: flex;
+      gap: 14px;
+      margin-top: 34px;
+    }
+
+    .spec-badge {
+      padding: 10px 20px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: #D5DCE8;
+      font-size: 17px;
+      font-weight: 500;
+    }
+
+    .cta-url {
+      margin-top: 36px;
+      padding: 14px 30px;
+      border-radius: 999px;
+      background: #0A84FF;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #FFFFFF;
+      font-size: 21px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      box-shadow: 0 14px 36px rgba(10, 132, 255, 0.34);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <!-- SCENE 1: 0.0s -> 5.0s (Caps Lock Awakening) -->
+    <section id="scene-1" class="scene">
+      <div class="scene-header" id="s1-header">
+        <div class="eyebrow">Native macOS Utility · Zero Driver</div>
+        <h1 class="headline">Turn Caps Lock into a Native Hyper Key</h1>
+        <p class="subhead">Powered by built-in <span class="mono" style="color:#D8E6FF">hidutil + CGEventTap</span> · Zero kernel extensions · No root daemon</p>
+      </div>
+
+      <div class="kbd-deck" id="s1-deck">
+        <div class="kbd-well">
+          <!-- Row 1: Tab + Q W E R T Y -->
+          <div class="kbd-row">
+            <div class="phys-key dim" style="width: 145px; justify-content: flex-end;"><span>tab ⇥</span></div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">Q</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">W</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">E</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">R</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">T</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">Y</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">U</div>
+          </div>
+
+          <!-- Row 2: Caps Lock + A S D F G H -->
+          <div class="kbd-row">
+            <div id="s1-capslock" class="phys-key" style="width: 190px;">
+              <div id="s1-caps-led" class="caps-led"></div>
+              <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
+                <span>caps lock</span>
+                <span style="font-size:22px;">⇪</span>
+              </div>
+            </div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">A</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">S</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">D</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">F</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">G</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">H</div>
+          </div>
+
+          <!-- Row 3: Left Shift + Z X C V B -->
+          <div class="kbd-row">
+            <div id="s1-mod-shift" class="phys-key" style="width: 238px;">
+              <span style="font-size:20px;">⇧</span>
+              <span>shift</span>
+            </div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">Z</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">X</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">C</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">V</div>
+            <div class="phys-key dim" style="flex:1; align-items:center; justify-content:center;">B</div>
+          </div>
+
+          <!-- Row 4: fn + control + option + command + space -->
+          <div class="kbd-row">
+            <div class="phys-key dim" style="width: 96px;"><span>fn</span><span style="font-size:14px;">🌐</span></div>
+            <div id="s1-mod-ctrl" class="phys-key" style="width: 112px;"><span style="text-align:right; font-size:20px;">⌃</span><span>control</span></div>
+            <div id="s1-mod-opt" class="phys-key" style="width: 112px;"><span style="text-align:right; font-size:20px;">⌥</span><span>option</span></div>
+            <div id="s1-mod-cmd" class="phys-key" style="width: 142px;"><span style="text-align:right; font-size:20px;">⌘</span><span>command</span></div>
+            <div class="phys-key dim" style="flex:1;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="trace-bar" id="s1-trace">
+        <div id="tr-1" class="trace-node mono">Caps Lock (0x39)</div>
+        <span>→</span>
+        <div id="tr-2" class="trace-node mono">hidutil → F18 (0x6D)</div>
+        <span>→</span>
+        <div id="tr-3" class="trace-node mono">CGEventTap → Left ⌃⌥⇧⌘</div>
+      </div>
+    </section>
+
+    <!-- SCENE 2: 5.0s -> 10.5s (Authentic SwiftUI MainWindowView & MenuBar Sync) -->
+    <section id="scene-2" class="scene">
+      <div class="macos-menubar">
+        <div class="menubar-left">
+          <svg width="15" height="18" viewBox="0 0 170 170" fill="currentColor" style="opacity:0.92;">
+            <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.93-9.19-10.72-19.74-14.38-31.65-3.66-11.91-5.49-22.95-5.49-33.12 0-12.69 3.17-23.28 9.52-31.78 6.35-8.5 14.3-12.89 23.85-13.17 4.69 0 9.96 1.44 15.81 4.31 5.84 2.87 9.61 4.35 11.3 4.44 1.24 0 5.44-1.72 12.6-5.16 6.76-3.18 12.48-4.5 17.16-3.96 12.78 1.03 22.39 6.07 28.83 15.11-11.45 6.94-17.05 16.65-16.8 29.13.24 9.72 3.87 17.81 10.88 24.26 4.86 4.52 10.61 7.21 17.25 8.07-1.39 4.31-3.05 8.43-4.98 12.35zM119.22 31.01c0 7.63-2.79 14.76-8.36 21.39-6.71 7.85-14.84 12.39-23.69 11.68-.12-.93-.19-1.93-.19-3.01 0-7.33 3.19-15.17 8.86-21.62 2.83-3.25 6.43-5.95 10.8-8.1 4.36-2.14 8.51-3.33 12.43-3.56.11 1.09.15 2.16.15 3.22z"/>
+          </svg>
+          <span style="font-weight:700;">HyperSwitcher</span>
+          <span style="color:#9AA4B5">File</span>
+          <span style="color:#9AA4B5">Edit</span>
+          <span style="color:#9AA4B5">Window</span>
+        </div>
+        <div class="menubar-right">
+          <span style="font-size:13px; color:#7F8B9E;">Live Menu Bar Sync →</span>
+          <div id="s2-menubar-icon" class="menubar-hs-pill">⌘</div>
+          <span>100%</span>
+          <span>Fri 4:00 PM</span>
+        </div>
+      </div>
+
+      <div class="scene-header" style="margin-top: 26px; margin-bottom: 28px;">
+        <div class="eyebrow">Sculpted SwiftUI Interface</div>
+        <h2 class="headline" style="font-size:46px;">Sculpted Keycaps · Custom 3–4 Modifiers &amp; Menu Bar Sync</h2>
+      </div>
+
+      <div class="hs-window" id="s2-win">
+        <div class="hs-titlebar">
+          <div class="traffic-lights">
+            <div class="tl r"></div><div class="tl y"></div><div class="tl g"></div>
+          </div>
+          <img class="hs-app-icon" src="../docs/assets/icon.png" alt="HyperSwitcher" />
+          <div style="flex:1;">
+            <div style="font-size:21px; font-weight:700; letter-spacing:-0.02em;">HyperSwitcher</div>
+            <div style="font-size:14px; color:#949FB1;">Caps Lock Hyper Key · 3-State App &amp; Workspace Switcher</div>
+          </div>
+          <div class="status-pill"><span class="status-dot"></span><span>Ready</span></div>
+          <div class="primary-btn">+ Add Shortcut</div>
+        </div>
+
+        <div class="hs-body">
+          <div id="s2-hyper-card" class="hs-card">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <div>
+                <div style="font-size:20px; font-weight:700;">Caps Lock → Hyper Key</div>
+                <div style="font-size:14px; color:#949FB1; margin-top:3px;">Holding Caps Lock presses Left ⇧ + Left ⌃ + Left ⌥ + Left ⌘ (auto-restores on quit)</div>
+              </div>
+              <div class="macos-switch"><div class="macos-switch-knob"></div></div>
+            </div>
+
+            <div class="keycap-row">
+              <div id="s2-kc-caps" class="sculpted-keycap"><span>⇪</span><span style="font-size:15px;">Caps</span></div>
+              <span id="s2-arrow" style="color:#8E99AB; font-weight:700; font-size:18px;">→</span>
+              <div id="s2-kc-shift" class="sculpted-keycap selected"><span>⇧</span><span style="font-size:15px;">Shift</span></div>
+              <div id="s2-kc-ctrl" class="sculpted-keycap selected"><span>⌃</span><span style="font-size:15px;">Ctrl</span></div>
+              <div id="s2-kc-opt" class="sculpted-keycap selected"><span>⌥</span><span style="font-size:15px;">Opt</span></div>
+              <div id="s2-kc-cmd" class="sculpted-keycap selected"><span>⌘</span><span style="font-size:15px;">Cmd</span></div>
+              <div style="flex:1;"></div>
+              <div style="padding:6px 14px; border-radius:999px; background:rgba(255,255,255,0.06); color:#9AA4B5; font-size:13px;">Reset Default</div>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex; justify-content:space-between; padding:0 6px 10px; font-size:15px; color:#949FB1; font-weight:600;">
+              <span>App Switch Rules</span>
+              <span>Enabled 3 / 3</span>
+            </div>
+            <div class="rules-table">
+              <div class="rule-item">
+                <div class="app-badge-icon" style="background:linear-gradient(180deg,#2596FF,#0066DF);">🧭</div>
+                <div style="flex:1;">
+                  <div style="font-size:17px; font-weight:600;">Safari</div>
+                  <div style="font-size:13px; color:#8A95A7;">3-State App Toggle (Launch / Focus / Hide)</div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <div class="sculpted-keycap compact">⌥</div>
+                  <div class="sculpted-keycap compact">S</div>
+                </div>
+                <div class="macos-switch" style="transform:scale(0.84);"><div class="macos-switch-knob"></div></div>
+              </div>
+
+              <div class="rule-item">
+                <div class="app-badge-icon" style="background:linear-gradient(135deg,#1D7BF6 50%,#262B38 50%);">🛠️</div>
+                <div style="flex:1; display:flex; align-items:center; gap:10px;">
+                  <span style="font-size:17px; font-weight:600;">Xcode + Terminal</span>
+                  <span class="ws-pill">
+                    <svg width="13" height="11" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <rect x="1" y="1" width="12" height="10" rx="2"/>
+                      <line x1="8" y1="1" x2="8" y2="11"/>
+                    </svg>
+                    <span>Left / Right 60:40</span>
+                  </span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <div class="sculpted-keycap compact">⌃</div>
+                  <div class="sculpted-keycap compact">⌥</div>
+                  <div class="sculpted-keycap compact">D</div>
+                </div>
+                <div class="macos-switch" style="transform:scale(0.84);"><div class="macos-switch-knob"></div></div>
+              </div>
+
+              <div class="rule-item">
+                <div class="app-badge-icon" style="background:linear-gradient(180deg,#44B3FF,#1C7ED6);">📁</div>
+                <div style="flex:1;">
+                  <div style="font-size:17px; font-weight:600;">Finder</div>
+                  <div style="font-size:13px; color:#8A95A7;">📂 ~/Downloads · Custom Target Folder</div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <div class="sculpted-keycap compact">⌥</div>
+                  <div class="sculpted-keycap compact">F</div>
+                </div>
+                <div class="macos-switch" style="transform:scale(0.84);"><div class="macos-switch-knob"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 3: 10.5s -> 16.5s (Tri-state App Switch & Dual-App Workspace Split-Screen) -->
+    <section id="scene-3" class="scene">
+      <div class="scene-header" style="margin-bottom: 30px;">
+        <div class="eyebrow">Tri-State Switch &amp; Workspace Split-Screen</div>
+        <h2 class="headline" style="font-size:46px;">3-State App Toggle · Dual-App Workspace Split-Screen</h2>
+        <p class="subhead">Supports 50:50 / 60:40 / 40:60 Left-Right &amp; Top-Bottom layouts · Press again to hide both</p>
+      </div>
+
+      <div class="desktop-screen" id="s3-desktop">
+        <!-- Shortcut HUD -->
+        <div class="hud-shortcut" id="s3-hud">
+          <span id="s3-hud-label" style="font-size:15px; color:#9AA4B5; margin-right:4px;">Shortcut</span>
+          <div id="s3-hud-keys" style="display:flex; gap:6px;"></div>
+        </div>
+
+        <!-- Safari Single Window -->
+        <div id="s3-safari" class="app-win" style="top:54px; left:190px; width:1080px; height:570px;">
+          <div class="app-win-bar">
+            <div class="traffic-lights"><div class="tl r"></div><div class="tl y"></div><div class="tl g"></div></div>
+            <span style="flex:1; text-align:center; font-weight:600; color:#D5DCE8;">Safari — Apple Developer Documentation</span>
+          </div>
+          <div style="padding:36px 44px; flex:1; background:#141821;">
+            <div style="font-size:14px; color:#4DA3FF; font-weight:600; margin-bottom:10px;">Quartz Event Services · CGEventTap</div>
+            <div style="font-size:32px; font-weight:700; margin-bottom:16px;">3-State Logic: Launch → Focus Frontmost → Press Again to Hide</div>
+            <div style="font-size:18px; color:#949FB1; line-height:1.65;">
+              Pressing <span class="mono" style="color:#FFF;">⌥ + S</span> inspects live app state: launches if closed, focuses if in background, and hides instantly when frontmost.
+            </div>
+          </div>
+        </div>
+
+        <!-- Xcode Left 60% Window -->
+        <div id="s3-xcode" class="app-win" style="top:18px; left:18px; width:846px; height:664px; opacity:0;">
+          <div class="app-win-bar">
+            <div class="traffic-lights"><div class="tl r"></div><div class="tl y"></div><div class="tl g"></div></div>
+            <span style="font-weight:600; color:#D5DCE8;">Xcode — HyperSwitcher / WindowTiler.swift (60%)</span>
+          </div>
+          <div class="mono" style="padding:26px 28px; font-size:15.5px; line-height:1.72; color:#CFD8E6; background:#131722; flex:1;">
+            <div style="color:#6C798E;">// Dual-app workspace 3-state split-screen tiling (AXUIElement)</div>
+            <div><span style="color:#FF7AB2;">func</span> <span style="color:#6BDFFF;">tileWorkspace</span>(primary: AppTarget, secondary: AppTarget) {</div>
+            <div>&nbsp;&nbsp;<span style="color:#FF7AB2;">let</span> ratio: CGFloat = <span style="color:#D9C97C;">0.60</span></div>
+            <div>&nbsp;&nbsp;<span style="color:#FF7AB2;">if</span> isWorkspaceFrontmostAndTiled(primary, secondary) {</div>
+            <div>&nbsp;&nbsp;&nbsp;&nbsp;hideBothApplications(primary, secondary)</div>
+            <div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#FF7AB2;">return</span></div>
+            <div>&nbsp;&nbsp;}</div>
+            <div>&nbsp;&nbsp;activateAndSnapFrames(left: primary, right: secondary, ratio: ratio)</div>
+            <div>}</div>
+            <div style="margin-top:22px; padding:14px 18px; border-radius:10px; background:rgba(10,132,255,0.10); border:1px solid rgba(10,132,255,0.28); color:#8CC4FF;">
+              ✓ Cold-launch window readiness polling · Cryptex app path self-healing
+            </div>
+          </div>
+        </div>
+
+        <!-- Terminal Right 40% Window -->
+        <div id="s3-term" class="app-win" style="top:18px; left:878px; width:564px; height:664px; opacity:0;">
+          <div class="app-win-bar">
+            <div class="traffic-lights"><div class="tl r"></div><div class="tl y"></div><div class="tl g"></div></div>
+            <span style="font-weight:600; color:#D5DCE8;">Terminal — zsh · HyperSwitcher (40%)</span>
+          </div>
+          <div class="mono" style="padding:26px 24px; font-size:15px; line-height:1.75; color:#B8C4D6; background:#0F131B; flex:1;">
+            <div style="color:#30D158;">➜  HyperSwitcher git:(main) swift test</div>
+            <div>Building for debugging...</div>
+            <div>Test Suite 'All tests' passed.</div>
+            <div style="color:#30D158; margin-top:12px;">✔ Executed 28 tests, with 0 failures in 0.08s</div>
+            <div style="margin-top:18px; color:#30D158;">➜  HyperSwitcher ./scripts/build_dmg.sh</div>
+            <div>Signing Universal Binary (arm64 + x86_64)...</div>
+            <div style="color:#5EB0FF;">✔ Ready: HyperSwitcher-v1.2.0-universal.dmg</div>
+          </div>
+        </div>
+
+        <!-- Authentic HyperSwitcher Bottom Toast -->
+        <div id="s3-toast" class="floating-toast" style="opacity:0;">
+          <span style="color:#0A84FF; font-size:20px;">⚡</span>
+          <span id="s3-toast-text">Tiled Workspace: Xcode + Terminal (60:40)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 4: 16.5s -> 21.5s (4-Layer Real-Time Conflict Detection) -->
+    <section id="scene-4" class="scene">
+      <div class="scene-header" style="margin-bottom: 34px;">
+        <div class="eyebrow">4-Layer Async Conflict Detection</div>
+        <h2 class="headline" style="font-size:46px;">4-Layer Real-Time Conflict Detection</h2>
+        <p class="subhead">Clean 1–2 modifier rules vs. 3–4 modifier Hyper separation · Sub-millisecond async scan via <span class="mono" style="color:#D8E6FF">Task.detached</span></p>
+      </div>
+
+      <div class="conflict-modal" id="s4-modal">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-size:21px; font-weight:700;">Record Shortcut — Finder (~/Downloads)</div>
+          <div id="s4-mode-pill" style="padding:6px 14px; border-radius:999px; background:rgba(10,132,255,0.14); color:#5EB0FF; font-size:14px; font-weight:600;">Existing rules auto-paused while recording</div>
+        </div>
+
+        <div class="recorder-box" id="s4-recorder">
+          <div id="s4-combo-keys" style="display:flex; align-items:center; gap:10px;"></div>
+          <div id="s4-scan-tag" class="mono" style="font-size:14px; color:#949FB1;">Scanning 4 layers...</div>
+        </div>
+
+        <div id="s4-alert" class="alert-banner alert-warn">
+          <span id="s4-alert-icon" style="font-size:24px;">⚠️</span>
+          <div style="flex:1;">
+            <div id="s4-alert-title" style="font-weight:700;">System Conflict: Overlaps with macOS Spotlight Search</div>
+            <div id="s4-alert-desc" style="font-size:15px; opacity:0.86; margin-top:3px;">Source: com.apple.symbolichotkeys (#64) · Try an ⌥ + Letter combination instead</div>
+          </div>
+        </div>
+
+        <div class="layer-grid">
+          <div class="layer-card">
+            <div style="font-size:13px; color:#8E99AB; margin-bottom:6px;">Layer 01 · Blocking Error</div>
+            <div style="font-size:16px; font-weight:600; color:#F2F5FA;">Internal Duplicate Rules</div>
+          </div>
+          <div class="layer-card">
+            <div style="font-size:13px; color:#8E99AB; margin-bottom:6px;">Layer 02 · System Warning</div>
+            <div style="font-size:16px; font-weight:600; color:#F2F5FA;">SymbolicHotKeys</div>
+          </div>
+          <div class="layer-card">
+            <div style="font-size:13px; color:#8E99AB; margin-bottom:6px;">Layer 03 · User Overrides</div>
+            <div style="font-size:16px; font-weight:600; color:#F2F5FA;">NSUserKeyEquivalents</div>
+          </div>
+          <div class="layer-card">
+            <div style="font-size:13px; color:#8E99AB; margin-bottom:6px;">Layer 04 · Live Menu Scan</div>
+            <div style="font-size:16px; font-weight:600; color:#F2F5FA;">Frontmost App AXMenuBar</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 5: 21.5s -> 26.0s (Brand End Card) -->
+    <section id="scene-5" class="scene">
+      <div class="outro-icon-wrap" id="s5-icon">
+        <div class="outro-glow"></div>
+        <img src="../docs/assets/icon.png" alt="HyperSwitcher Icon" style="width:172px; height:172px; position:relative; z-index:2;" />
+      </div>
+
+      <h2 class="headline" id="s5-title" style="font-size:68px; letter-spacing:-0.03em;">HyperSwitcher</h2>
+      <p class="subhead" id="s5-sub" style="font-size:26px; color:#B4BFCE; margin-top:14px;">
+        Zero-Driver Native macOS Caps Lock → Hyper Key · 3-State Switcher · Workspace Split-Screen
+      </p>
+
+      <div class="spec-row" id="s5-specs">
+        <div class="spec-badge">macOS 14.0+</div>
+        <div class="spec-badge">Universal (Apple Silicon &amp; Intel)</div>
+        <div class="spec-badge">100% Offline · No Root Required</div>
+        <div class="spec-badge">Swift 6 · Free &amp; MIT Open Source</div>
+      </div>
+
+      <div class="cta-url mono" id="s5-cta">github.com/vanilla2wilight/HyperSwitcher</div>
+    </section>
+
+    <div class="vignette"></div>
+  </div>
+
+  <script>
+    // Smooth mathematical easing matching DesignSystem.swift AppleMotion springs
+    function clamp(v, min = 0, max = 1) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp((x - edge0) / (edge1 - edge0));
+      return t * t * (3 - 2 * t);
+    }
+
+    function easeOutCubic(x) {
+      const t = clamp(x);
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    // Critically damped spring approximation (AppleMotion.layout response ~0.32s)
+    function appleSpring(x) {
+      const t = clamp(x);
+      if (t <= 0) return 0;
+      if (t >= 1) return 1;
+      const omega = 14.0;
+      return 1 - (1 + omega * t) * Math.exp(-omega * t);
+    }
+
+    function sceneEnvelope(t, start, end, fadeIn = 0.42, fadeOut = 0.42) {
+      if (t < start || t > end) return 0;
+      const enter = fadeIn > 0 ? smoothstep(start, start + fadeIn, t) : 1;
+      const exit = fadeOut > 0 ? 1 - smoothstep(end - fadeOut, end, t) : 1;
+      return enter * exit;
+    }
+
+    function setKeycapsHTML(container, tokens, pressed) {
+      container.innerHTML = tokens
+        .map(tok => `<div class="sculpted-keycap ${pressed ? 'pressed' : 'selected'}">${tok}</div>`)
+        .join('');
+    }
+
+    window.seekTo = function(t) {
+      // ---------------- SCENE 1: 0.0 -> 5.0s ----------------
+      const s1 = document.getElementById('scene-1');
+      const env1 = sceneEnvelope(t, 0.0, 5.0, 0.35, 0.40);
+      s1.style.opacity = env1;
+      if (env1 > 0) {
+        const enter1 = easeOutCubic(t / 0.65);
+        document.getElementById('s1-deck').style.transform = `translateY(${(1 - enter1) * 26}px) scale(${0.97 + 0.03 * enter1})`;
+
+        const pressAmt = smoothstep(1.15, 1.35, t) * (1 - smoothstep(4.25, 4.50, t));
+        const capsEl = document.getElementById('s1-capslock');
+        const ledEl = document.getElementById('s1-caps-led');
+        capsEl.classList.toggle('active-caps', pressAmt > 0.45);
+        ledEl.classList.toggle('on', pressAmt > 0.45);
+        capsEl.style.transform = `translateY(${pressAmt * 4}px) scale(${1 - pressAmt * 0.03})`;
+
+        const modAmt = smoothstep(1.42, 1.64, t) * (1 - smoothstep(4.25, 4.50, t));
+        ['s1-mod-shift', 's1-mod-ctrl', 's1-mod-opt', 's1-mod-cmd'].forEach((id, idx) => {
+          const el = document.getElementById(id);
+          const delayed = smoothstep(1.36 + idx * 0.05, 1.56 + idx * 0.05, t) * (1 - smoothstep(4.25, 4.50, t));
+          el.classList.toggle('active-mod', delayed > 0.45);
+          el.style.transform = `translateY(${delayed * 3}px)`;
+        });
+
+        document.getElementById('tr-1').classList.toggle('lit', t >= 1.22 && t < 4.4);
+        document.getElementById('tr-2').classList.toggle('lit', t >= 1.38 && t < 4.4);
+        document.getElementById('tr-3').classList.toggle('lit', t >= 1.56 && t < 4.4);
+      }
+
+      // ---------------- SCENE 2: 5.0 -> 10.5s ----------------
+      const s2 = document.getElementById('scene-2');
+      const env2 = sceneEnvelope(t, 5.0, 10.5, 0.40, 0.40);
+      s2.style.opacity = env2;
+      if (env2 > 0) {
+        const localT = t - 5.0;
+        const winEnter = appleSpring(localT / 0.75);
+        document.getElementById('s2-win').style.transform = `translateY(${(1 - winEnter) * 28}px) scale(${0.96 + 0.04 * winEnter})`;
+
+        // Hold Caps Lock between t = 6.2s and 9.2s
+        const hyperActive = t >= 6.2 && t <= 9.25;
+        document.getElementById('s2-hyper-card').classList.toggle('hyper-lit', hyperActive);
+        document.getElementById('s2-menubar-icon').classList.toggle('active', hyperActive);
+        document.getElementById('s2-arrow').style.color = hyperActive ? '#0A84FF' : '#8E99AB';
+
+        const capsKc = document.getElementById('s2-kc-caps');
+        capsKc.classList.toggle('pressed', hyperActive);
+        ['s2-kc-shift', 's2-kc-ctrl', 's2-kc-opt', 's2-kc-cmd'].forEach(id => {
+          const kc = document.getElementById(id);
+          kc.classList.toggle('pressed', hyperActive);
+          kc.classList.toggle('selected', !hyperActive);
+        });
+      }
+
+      // ---------------- SCENE 3: 10.5 -> 16.5s ----------------
+      const s3 = document.getElementById('scene-3');
+      const env3 = sceneEnvelope(t, 10.5, 16.5, 0.40, 0.40);
+      s3.style.opacity = env3;
+      if (env3 > 0) {
+        const safari = document.getElementById('s3-safari');
+        const xcode = document.getElementById('s3-xcode');
+        const term = document.getElementById('s3-term');
+        const hudKeys = document.getElementById('s3-hud-keys');
+        const hudLabel = document.getElementById('s3-hud-label');
+        const toast = document.getElementById('s3-toast');
+        const toastText = document.getElementById('s3-toast-text');
+
+        if (t < 13.15) {
+          // Beat 3A: Option + S -> Safari Tri-State Launch & Focus
+          const tap1 = t >= 11.15 && t <= 11.65;
+          hudLabel.textContent = '3-State App Toggle';
+          setKeycapsHTML(hudKeys, ['⌥', 'S'], tap1);
+
+          const safIn = appleSpring((t - 11.20) / 0.65);
+          safari.style.opacity = safIn;
+          safari.style.transform = `translateY(${(1 - safIn) * 34}px) scale(${0.94 + 0.06 * safIn})`;
+          xcode.style.opacity = 0;
+          term.style.opacity = 0;
+
+          const toast1 = smoothstep(11.35, 11.55, t) * (1 - smoothstep(12.85, 13.10, t));
+          toast.style.opacity = toast1;
+          toastText.textContent = 'Activated: Safari (⌥ S)';
+        } else {
+          // Beat 3B: Ctrl + Opt + D -> Workspace Split-Screen 60:40
+          const tap2 = t >= 13.25 && t <= 13.80;
+          hudLabel.textContent = 'Workspace Split-Screen';
+          setKeycapsHTML(hudKeys, ['⌃', '⌥', 'D'], tap2);
+
+          const safOut = 1 - easeOutCubic((t - 13.15) / 0.32);
+          safari.style.opacity = safOut;
+          safari.style.transform = `scale(${0.94 + 0.06 * safOut})`;
+
+          const splitIn = appleSpring((t - 13.32) / 0.72);
+          xcode.style.opacity = splitIn;
+          xcode.style.transform = `translateX(${(1 - splitIn) * -48}px)`;
+          term.style.opacity = splitIn;
+          term.style.transform = `translateX(${(1 - splitIn) * 48}px)`;
+
+          const toast2 = smoothstep(13.50, 13.75, t);
+          toast.style.opacity = toast2;
+          toastText.textContent = 'Tiled Workspace: Xcode + Terminal (60:40)';
+        }
+      }
+
+      // ---------------- SCENE 4: 16.5 -> 21.5s ----------------
+      const s4 = document.getElementById('scene-4');
+      const env4 = sceneEnvelope(t, 16.5, 21.5, 0.40, 0.40);
+      s4.style.opacity = env4;
+      if (env4 > 0) {
+        const modalIn = appleSpring((t - 16.5) / 0.70);
+        document.getElementById('s4-modal').style.transform = `translateY(${(1 - modalIn) * 24}px) scale(${0.96 + 0.04 * modalIn})`;
+
+        const comboBox = document.getElementById('s4-combo-keys');
+        const alertEl = document.getElementById('s4-alert');
+        const alertIcon = document.getElementById('s4-alert-icon');
+        const alertTitle = document.getElementById('s4-alert-title');
+        const alertDesc = document.getElementById('s4-alert-desc');
+        const scanTag = document.getElementById('s4-scan-tag');
+        const recorder = document.getElementById('s4-recorder');
+
+        if (t < 18.85) {
+          setKeycapsHTML(comboBox, ['⌘ Cmd', 'Space'], t >= 17.0 && t <= 17.45);
+          scanTag.textContent = '⚠ 1 system shortcut conflict (0.8 ms)';
+          scanTag.style.color = '#FFB340';
+          recorder.style.borderColor = 'rgba(255, 159, 10, 0.65)';
+          alertEl.className = 'alert-banner alert-warn';
+          alertIcon.textContent = '⚠️';
+          alertTitle.textContent = 'System Conflict: Overlaps with macOS Spotlight Search';
+          alertDesc.textContent = 'Source: com.apple.symbolichotkeys (#64) · Switch to a clean 1–2 modifier combo';
+        } else {
+          setKeycapsHTML(comboBox, ['⌥ Opt', 'E'], t >= 18.85 && t <= 19.30);
+          scanTag.textContent = '✓ All 4 layers clear (0.6 ms)';
+          scanTag.style.color = '#30D158';
+          recorder.style.borderColor = 'rgba(48, 209, 88, 0.68)';
+          alertEl.className = 'alert-banner alert-ok';
+          alertIcon.textContent = '✅';
+          alertTitle.textContent = 'No shortcut conflicts detected — safe to save';
+          alertDesc.textContent = 'Internal rules · SymbolicHotKeys · NSUserKeyEquivalents · Live AXMenuBar clear';
+        }
+      }
+
+      // ---------------- SCENE 5: 21.5 -> 26.0s ----------------
+      const s5 = document.getElementById('scene-5');
+      const env5 = sceneEnvelope(t, 21.5, 26.0, 0.45, 0.35);
+      s5.style.opacity = env5;
+      if (env5 > 0) {
+        const lt = t - 21.5;
+        const pIcon = appleSpring(lt / 0.75);
+        const pText = easeOutCubic((lt - 0.12) / 0.65);
+        const pSpec = easeOutCubic((lt - 0.28) / 0.65);
+        document.getElementById('s5-icon').style.transform = `scale(${0.86 + 0.14 * pIcon})`;
+        document.getElementById('s5-title').style.transform = `translateY(${(1 - pText) * 18}px)`;
+        document.getElementById('s5-sub').style.transform = `translateY(${(1 - pText) * 18}px)`;
+        document.getElementById('s5-specs').style.opacity = pSpec;
+        document.getElementById('s5-cta').style.opacity = pSpec;
+        document.getElementById('s5-cta').style.transform = `translateY(${(1 - pSpec) * 14}px)`;
+      }
+    };
+
+    // Initialize at t=1.8s if opened statically
+    window.seekTo(1.8);
+  </script>
+</body>
+</html>
