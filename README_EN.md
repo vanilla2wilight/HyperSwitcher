@@ -22,7 +22,7 @@ HyperSwitcher is a lightweight macOS utility written in pure native Swift, AppKi
 https://github.com/user-attachments/assets/fc728ec6-c266-4ddc-a64f-3eb04a820b80
 
 <p align="center">
-  <sub>🎬 26-second 1080p Promo Video with English Voiceover (click the speaker icon in the player to unmute)</sub>
+  <sub>🎬 26-second 1080p Promo Video with English Voiceover (click the top-right speaker icon to unmute)</sub>
 </p>
 
 ---
