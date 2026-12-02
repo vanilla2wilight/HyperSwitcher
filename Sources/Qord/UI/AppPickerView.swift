@@ -137,7 +137,7 @@ public actor AppCatalogScanner {
 
     public static func scanSystemApps() -> [InstalledAppInfo] {
         let fileManager = FileManager.default
-        let homeApps = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
+        let homeApps = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
         let roots: [URL] = [
             URL(fileURLWithPath: "/Applications", isDirectory: true),
             URL(fileURLWithPath: "/System/Applications", isDirectory: true),
@@ -145,23 +145,40 @@ public actor AppCatalogScanner {
             URL(fileURLWithPath: "/System/Cryptexes/App/System/Applications", isDirectory: true),
             homeApps
         ]
+        return scanApps(in: roots, includePinnedFinder: true)
+    }
+
+    internal static func scanApps(
+        in roots: [URL],
+        includePinnedFinder: Bool = false
+    ) -> [InstalledAppInfo] {
+        let fileManager = FileManager.default
+        let protectedPrefixes = tccProtectedUserDirectoryPrefixes(homeDirectory: fileManager.homeDirectoryForCurrentUser)
 
         var seenBundleIDs = Set<String>()
         var pinnedFinder: InstalledAppInfo?
-        let finderURL = URL(fileURLWithPath: AppShortcutRule.finderAppPath)
-        if fileManager.fileExists(atPath: finderURL.path),
-           let finderInfo = appInfo(at: finderURL) {
-            pinnedFinder = finderInfo
-            seenBundleIDs.insert(finderInfo.bundleIdentifier)
+        if includePinnedFinder {
+            let finderURL = URL(fileURLWithPath: AppShortcutRule.finderAppPath)
+            if fileManager.fileExists(atPath: finderURL.path),
+               let finderInfo = appInfo(at: finderURL) {
+                pinnedFinder = finderInfo
+                seenBundleIDs.insert(finderInfo.bundleIdentifier)
+            }
         }
 
         var others: [InstalledAppInfo] = []
-        for root in roots where fileManager.fileExists(atPath: root.path) {
+        for root in roots {
+            guard !isSymbolicLink(root),
+                  !isPathUnderProtectedPrefix(root.path, protectedPrefixes: protectedPrefixes),
+                  fileManager.fileExists(atPath: root.path) else {
+                continue
+            }
             collectApps(
                 in: root,
                 depth: 0,
                 maxDepth: 2,
                 fileManager: fileManager,
+                protectedPrefixes: protectedPrefixes,
                 seen: &seenBundleIDs,
                 results: &others
             )
@@ -177,42 +194,80 @@ public actor AppCatalogScanner {
         return others
     }
 
+    internal static func tccProtectedUserDirectoryPrefixes(homeDirectory: URL) -> [String] {
+        let folderNames = [
+            "Music",
+            "Pictures",
+            "Movies",
+            "Documents",
+            "Desktop",
+            "Downloads",
+            "Library"
+        ]
+        return folderNames.map {
+            homeDirectory.appendingPathComponent($0, isDirectory: true).standardizedFileURL.path
+        }
+    }
+
+    private static func isPathUnderProtectedPrefix(_ path: String, protectedPrefixes: [String]) -> Bool {
+        let normalized = URL(fileURLWithPath: path).standardizedFileURL.path
+        for prefix in protectedPrefixes {
+            if normalized == prefix || normalized.hasPrefix(prefix + "/") {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func isSymbolicLink(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+    }
+
     private static func collectApps(
         in directory: URL,
         depth: Int,
         maxDepth: Int,
         fileManager: FileManager,
+        protectedPrefixes: [String],
         seen: inout Set<String>,
         results: inout [InstalledAppInfo]
     ) {
         guard depth <= maxDepth else { return }
         guard let children = try? fileManager.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey],
             options: [.skipsHiddenFiles]
         ) else {
             return
         }
 
         for url in children {
-            let resolvedURL = url.resolvingSymlinksInPath()
-            if resolvedURL.pathExtension.lowercased() == "app" {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey])
+            let isSymlink = values?.isSymbolicLink == true
+
+            if url.pathExtension.lowercased() == "app" {
+                let resolvedURL = url.resolvingSymlinksInPath()
+                guard resolvedURL.pathExtension.lowercased() == "app",
+                      !isPathUnderProtectedPrefix(resolvedURL.path, protectedPrefixes: protectedPrefixes) else {
+                    continue
+                }
                 if let info = appInfo(at: url), !seen.contains(info.bundleIdentifier) {
                     seen.insert(info.bundleIdentifier)
                     results.append(info)
                 }
-            } else if depth < maxDepth {
-                let isDir = (try? resolvedURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                if isDir {
-                    collectApps(
-                        in: url,
-                        depth: depth + 1,
-                        maxDepth: maxDepth,
-                        fileManager: fileManager,
-                        seen: &seen,
-                        results: &results
-                    )
+            } else if depth < maxDepth && !isSymlink && values?.isPackage != true && values?.isDirectory == true {
+                guard !isPathUnderProtectedPrefix(url.path, protectedPrefixes: protectedPrefixes) else {
+                    continue
                 }
+                collectApps(
+                    in: url,
+                    depth: depth + 1,
+                    maxDepth: maxDepth,
+                    fileManager: fileManager,
+                    protectedPrefixes: protectedPrefixes,
+                    seen: &seen,
+                    results: &results
+                )
             }
         }
     }
@@ -418,6 +473,8 @@ struct AppPickerView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
+        panel.treatsFilePackagesAsDirectories = false
+        panel.showsHiddenFiles = false
         panel.allowedContentTypes = [.applicationBundle]
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
 

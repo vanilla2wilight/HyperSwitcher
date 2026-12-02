@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/assets/icon.png" width="128" alt="HyperSwitcher Icon" />
-  <h1>HyperSwitcher</h1>
+  <img src="docs/assets/icon.png" width="128" alt="Qord Icon" />
+  <h1>Qord</h1>
   <p><strong>Zero-driver, lightweight native macOS Caps Lock → Hyper Key (<code>⌃⌥⇧⌘</code>), single-shortcut 3-state app switcher &amp; dual-app workspace split-screen tiler</strong></p>
 
   <p>
@@ -17,7 +17,7 @@
 
 ---
 
-HyperSwitcher is a lightweight macOS utility written in pure native Swift, AppKit, and SwiftUI. Built entirely on macOS's built-in **`hidutil` + `CGEventTap`**, it remaps **Caps Lock → Hyper Key (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)**, pairs it with Raycast-style **3-state single-shortcut app toggling** and **dual-app workspace split-screen tiling**, and guards your bindings with **4-layer real-time shortcut conflict detection**—with zero kernel extensions, zero DriverKit virtual devices, and no `root` background daemons.
+Qord is a lightweight macOS utility written in pure native Swift, AppKit, and SwiftUI. Built entirely on macOS's built-in **`hidutil` + `CGEventTap`**, it remaps **Caps Lock → Hyper Key (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)**, pairs it with Raycast-style **3-state single-shortcut app toggling** and **dual-app workspace split-screen tiling**, and guards your bindings with **4-layer real-time shortcut conflict detection**—with zero kernel extensions, zero DriverKit virtual devices, and no `root` background daemons.
 
 https://github.com/user-attachments/assets/15f10bac-67cd-44a8-ad7d-8bd91b239c64
 
@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/15f10bac-67cd-44a8-ad7d-8bd91b239c64
 
 👉 **[Download the latest DMG from GitHub Releases](../../releases/latest)**
 
-Download `HyperSwitcher-v1.2.1-macOS-universal.dmg` (supports both Apple Silicon M-series and Intel Macs). Optionally verify `SHA256SUMS.txt`:
+Download `Qord-v1.3.0-macOS-universal.dmg` (supports both Apple Silicon M-series and Intel Macs). Optionally verify `SHA256SUMS.txt`:
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
@@ -41,8 +41,8 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ### 2. Drag to Applications
 
-1. Double-click `HyperSwitcher-v1.2.1-macOS-universal.dmg`.
-2. Drag **`HyperSwitcher.app`** into the **`Applications`** folder alias, then eject the disk image.
+1. Double-click `Qord-v1.3.0-macOS-universal.dmg`.
+2. Drag **`Qord.app`** into the **`Applications`** folder alias, then eject the disk image.
 
 ### 3. Opening an Unnotarized Open-Source App (Gatekeeper)
 
@@ -51,24 +51,24 @@ Because this personal open-source project is ad-hoc signed rather than notarized
 - **GUI method**: Try opening the app once, then go to **System Settings → Privacy &amp; Security**, scroll down to the Security section, click **"Open Anyway"**, and confirm with your password.
 - **One-line Terminal method (strip quarantine attribute)**:
   ```bash
-  xattr -cr /Applications/HyperSwitcher.app
+  xattr -cr /Applications/Qord.app
   ```
 
 ### 4. One-Time Device Control and Data Access Permission (Accessibility on Earlier macOS)
 
-HyperSwitcher runs **100% locally offline**. Intercepting global key events requires a one-time macOS **Device Control and Data Access** grant (named **Accessibility** on macOS 26 and earlier):
+Qord runs **100% locally offline**. Intercepting global key events requires a one-time macOS **Device Control and Data Access** grant (named **Accessibility** on macOS 26 and earlier):
 
 1. If an orange banner appears on first launch, click **"Open System Settings"** (or navigate to **System Settings → Privacy &amp; Security → Device Control and Data Access**, or **Accessibility** on macOS 26 and earlier).
-2. Enable the toggle next to **`HyperSwitcher`** (on macOS 27+, approve the **System &amp; App Protection Override** confirmation sheet if prompted).
-3. Return to HyperSwitcher and click **"Recheck"**—once the top status pill turns green (**`● Ready`**), you're good to go.
+2. Enable the toggle next to **`Qord`** (on macOS 27+, approve the **System &amp; App Protection Override** confirmation sheet if prompted).
+3. Return to Qord and click **"Recheck"**—once the top status pill turns green (**`● Ready`**), you're good to go.
 
 ---
 
-## Why HyperSwitcher? (vs. Karabiner-Elements)
+## Why Qord? (vs. Karabiner-Elements)
 
-If all you want is turning Caps Lock into a reliable Hyper Key and jumping between favorite apps or split-screen workspaces in one keystroke, HyperSwitcher offers a minimal, auditable, low-intrusion native alternative:
+If all you want is turning Caps Lock into a reliable Hyper Key and jumping between favorite apps or split-screen workspaces in one keystroke, Qord offers a minimal, auditable, low-intrusion native alternative:
 
-| Dimension | HyperSwitcher | Karabiner-Elements |
+| Dimension | Qord | Karabiner-Elements |
 | :--- | :--- | :--- |
 | **Core Mechanism** | Built-in `hidutil` + `CGEventTap` | Installs DriverKit virtual HID keyboard driver |
 | **Privilege Model** | Standard user **Device Control and Data Access** (Accessibility) permission only (**no `root`**) | System Extension approval + `root` privileged daemons |
@@ -88,7 +88,7 @@ If all you want is turning Caps Lock into a reliable Hyper Key and jumping betwe
 - Tactile `SculptedKeycapView` keycaps animate live as you hold Caps Lock, synced 1:1 with the menu bar icon (`MenuBarIconRenderer`) across **Ready / Active / Disabled** states:
 
 <div align="center">
-  <img src="docs/assets/menubar-states.png" width="360" alt="HyperSwitcher Menu Bar Icon States (Ready, Active, Disabled)" />
+  <img src="docs/assets/menubar-states.png" width="360" alt="Qord Menu Bar Icon States (Ready, Active, Disabled)" />
 </div>
 
 ### 2. 3-State App Toggle &amp; Dual-App Workspace Split-Screen (`AppSwitcher` &amp; `WindowTiler`)
@@ -151,35 +151,36 @@ swift test \
   -Xlinker -rpath -Xlinker /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
   -Xlinker -rpath -Xlinker /Library/Developer/CommandLineTools/Library/Developer/usr/lib
 
-# 2. Build and ad-hoc sign Universal .app (outputs dist/HyperSwitcher.app)
+# 2. Build and ad-hoc sign Universal .app (outputs dist/Qord.app)
 chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_app.sh
 
-# 3. Package Universal DMG and SHA256SUMS.txt (outputs dist/HyperSwitcher-v1.2.1-macOS-universal.dmg)
+# 3. Package Universal DMG and SHA256SUMS.txt (outputs dist/Qord-v1.3.0-macOS-universal.dmg)
 ./scripts/build_dmg.sh
 ```
 
-> **Tip**: `scripts/build_app.sh` ad-hoc signs the bundle with a stable `CFBundleIdentifier` (`com.bowen.HyperSwitcher`) so macOS TCC Device Control and Data Access (Accessibility) grants remain as stable as possible across local rebuilds.
+> **Tip**: `scripts/build_app.sh` ad-hoc signs the bundle with a stable `CFBundleIdentifier` (`com.bowen.Qord`) so macOS TCC Device Control and Data Access (Accessibility) grants remain as stable as possible across local rebuilds.
 
 ---
 
 ## Troubleshooting
 
 - **Recording Hyper shortcuts (e.g. `Caps Lock + Letter`) in macOS System Settings → Keyboard → Keyboard Shortcuts**
-  - Starting in `v1.1.6`, HyperSwitcher uses `.cghidEventTap` (with automatic `.cgSessionEventTap` fallback) and posts ordered left-modifier `flagsChanged` steps so System Settings and third-party launchers detect Hyper chords cleanly. Grant **Device Control and Data Access** (or **Accessibility** on earlier macOS) / **Input Monitoring** in **System Settings → Privacy &amp; Security** if prompted.
+  - Starting in `v1.1.6`, Qord uses `.cghidEventTap` (with automatic `.cgSessionEventTap` fallback) and posts ordered left-modifier `flagsChanged` steps so System Settings and third-party launchers detect Hyper chords cleanly. Grant **Device Control and Data Access** (or **Accessibility** on earlier macOS) / **Input Monitoring** in **System Settings → Privacy &amp; Security** if prompted.
 - **Pressing Caps Lock previously triggered WeChat's `Fn` voice-input prompt**
-  - macOS attaches `SecondaryFn (Fn)` flags to hardware `F18` events by default. Since `v1.1.4`, HyperSwitcher strips non-standard flags (keeping only standard/device `Shift`, `Control`, `Option`, and `Command` masks) and posts synthetic modifier steps with left modifier key codes so `Fn` hotkeys never misfire.
+  - macOS attaches `SecondaryFn (Fn)` flags to hardware `F18` events by default. Since `v1.1.4`, Qord strips non-standard flags (keeping only standard/device `Shift`, `Control`, `Option`, and `Command` masks) and posts synthetic modifier steps with left modifier key codes so `Fn` hotkeys never misfire.
 - **Caps Lock still toggles uppercase instead of acting as Hyper**
   - Ensure the Hyper Key switch is turned on in the main window, click the top-right status pill (`● Ready`) to inspect live `hidutil` and `CGEventTap` diagnostics, or check `hidutil property --get UserKeyMapping` in Terminal.
 - **Shortcuts aren't responding**
-  - Confirm the top status pill shows green **`● Ready`** (re-toggle `HyperSwitcher` in **System Settings → Privacy &amp; Security → Device Control and Data Access**—or **Accessibility** on macOS 26 and earlier—if you overwrote an older `.app` build) and verify no shortcut recorder is currently active.
+  - Confirm the top status pill shows green **`● Ready`** (re-toggle `Qord` in **System Settings → Privacy &amp; Security → Device Control and Data Access**—or **Accessibility** on macOS 26 and earlier—if you overwrote an older `.app` build) and verify no shortcut recorder is currently active.
 - **Caps Lock stays remapped after a force-kill (`SIGKILL`)**
-  - Relaunch HyperSwitcher and toggle Hyper Key off before quitting, or run `hidutil property --set '{"UserKeyMapping":[]}'` in Terminal.
+  - Relaunch Qord and toggle Hyper Key off before quitting, or run `hidutil property --set '{"UserKeyMapping":[]}'` in Terminal.
 
 ---
 
 ## Changelog
 
+- **v1.3.0**: Rebranded to **Qord** (**Q**uad modifiers + Ch**ord**, formerly `HyperSwitcher`); updated `CFBundleIdentifier` to `com.bowen.Qord` with automatic first-launch rule &amp; modifier migration from `~/Library/Application Support/HyperSwitcher/config.json`; hardened shortcut conflict scanning to query `cfprefsd` in memory while skipping TCC-protected media/privacy bundle IDs and symlinked directories; refreshed bilingual 1080p promo videos.
 - **v1.2.1**: Adapted permission UI and documentation to **macOS 27+ "Device Control and Data Access"** (automatically displaying "Accessibility" on macOS 14–26); preserved/restored pre-existing custom non-`F18` Caps Lock mappings on toggle-off/exit, retained physical right-side modifiers across forced Hyper state resets, and deduplicated workspace app selection by `Bundle ID`; added bilingual Chinese/English READMEs and voiced 1080p promo videos.
 - **v1.2.0**: Added **Dual-App Workspace Split-Screen** (1 or 2 apps per rule, Left/Right &amp; Top/Bottom layouts, `50:50` / `60:40` / `40:60` ratios, slot swapping, and 3-state workspace toggle); added **customizable 3–4 left-modifier Hyper Key** and **1–2 modifier rule cap**; improved `.cghidEventTap` Hyper delivery, 250ms `IsSecureEventInputEnabled()` watchdog, `.maskAlphaShift` stripping, and security/privacy hardening (`SafePlistLoader` / `ConfigStore` symlink guards, bounded `hidutil` execution, real-folder validation for Finder, fast-path non-keyboard events, and background conflict scanning).
 - **v1.1.6**: Redesigned compact pill shortcut recorder; added custom target directory support for Finder; upgraded to `.cghidEventTap` with sequential left-modifier `flagsChanged` synthesis for full System Settings shortcut recording compatibility.

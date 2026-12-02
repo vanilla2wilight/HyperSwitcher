@@ -707,7 +707,7 @@ func generateIconsetAndICNS(variant: IconVariant) throws {
     let fm = FileManager.default
     try fm.createDirectory(at: resourcesURL, withIntermediateDirectories: true)
 
-    let tempBaseURL = fm.temporaryDirectory.appendingPathComponent("HyperSwitcherIcon-\(UUID().uuidString)", isDirectory: true)
+    let tempBaseURL = fm.temporaryDirectory.appendingPathComponent("QordIcon-\(UUID().uuidString)", isDirectory: true)
     let iconsetURL = tempBaseURL.appendingPathComponent("AppIcon.iconset", isDirectory: true)
     try fm.createDirectory(at: iconsetURL, withIntermediateDirectories: true)
 

@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/assets/icon.png" width="128" alt="HyperSwitcher Icon" />
-  <h1>HyperSwitcher</h1>
+  <img src="docs/assets/icon.png" width="128" alt="Qord Icon" />
+  <h1>Qord</h1>
   <p><strong>零驱动、轻量级原生 macOS Caps Lock → Hyper 键 (<code>⌃⌥⇧⌘</code>)、单键应用秒切与双应用工作区分屏工具</strong></p>
 
   <p>
@@ -17,7 +17,7 @@
 
 ---
 
-HyperSwitcher 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)** 映射，并结合类似 Raycast 的 **单键三态秒切** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
+Qord 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)** 映射，并结合类似 Raycast 的 **单键三态秒切** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
 
 https://github.com/user-attachments/assets/b0fb6272-9427-4a90-8908-e0407aec04c9
 
@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/b0fb6272-9427-4a90-8908-e0407aec04c9
 
 👉 **[前往 GitHub Releases 免费下载最新 DMG 安装包](../../releases/latest)**
 
-下载 `HyperSwitcher-v1.2.1-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
+下载 `Qord-v1.3.0-macOS-universal.dmg`（同时支持 Apple Silicon M 系列与 Intel Mac），可选校验 `SHA256SUMS.txt`：
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
@@ -41,8 +41,8 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ### 2. 拖拽安装
 
-1. 双击打开 `HyperSwitcher-v1.2.1-macOS-universal.dmg`。
-2. 将 **`HyperSwitcher.app`** 拖拽至右侧 **`Applications`** 文件夹替身，随后推出磁盘镜像。
+1. 双击打开 `Qord-v1.3.0-macOS-universal.dmg`。
+2. 将 **`Qord.app`** 拖拽至右侧 **`Applications`** 文件夹替身，随后推出磁盘镜像。
 
 ### 3. 首次打开未公证开源应用的 Gatekeeper 放行说明
 
@@ -51,24 +51,24 @@ shasum -a 256 -c SHA256SUMS.txt
 - **图形界面方式**：尝试打开一次后，打开 **系统设置 → 隐私与安全**，滚动至底部安全性区域，点击 **「仍要打开」** 并输入密码确认。
 - **终端一行放行（移除下载隔离属性）**：
   ```bash
-  xattr -cr /Applications/HyperSwitcher.app
+  xattr -cr /Applications/Qord.app
   ```
 
 ### 4. 一次性「设备控制和数据访问」授权（旧版 macOS 为「辅助功能」）
 
-HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开启 macOS **设备控制和数据访问**（macOS 26 及更早版本显示为 **辅助功能**）权限：
+Qord **纯本地运行**，拦截全局按键事件需要一次性开启 macOS **设备控制和数据访问**（macOS 26 及更早版本显示为 **辅助功能**）权限：
 
 1. 启动后若顶部出现橙色提示横幅，点击 **「前往系统设置授权」**（或前往 **系统设置 → 隐私与安全 → 设备控制和数据访问**；macOS 26 及更早版本为 **辅助功能**）。
-2. 在列表中打开 **`HyperSwitcher`** 开关（macOS 27+ 环境下如遇到 **System & App Protection Override** 安全确认提示，按系统弹窗引导允许即可）。
+2. 在列表中打开 **`Qord`** 开关（macOS 27+ 环境下如遇到 **System & App Protection Override** 安全确认提示，按系统弹窗引导允许即可）。
 3. 返回应用点击 **「重新检测」**，状态胶囊变为绿色 **`● 已就绪`** 且横幅自动收起即可使用。
 
 ---
 
-## 为什么选择 HyperSwitcher？（对比 Karabiner-Elements）
+## 为什么选择 Qord？（对比 Karabiner-Elements）
 
-如果你只需要把 Caps Lock 变成顺手的 Hyper 键并一键直达常用应用，HyperSwitcher 提供更克制、透明且低侵入的原生方案：
+如果你只需要把 Caps Lock 变成顺手的 Hyper 键并一键直达常用应用，Qord 提供更克制、透明且低侵入的原生方案：
 
-| 对比维度 | HyperSwitcher | Karabiner-Elements |
+| 对比维度 | Qord | Karabiner-Elements |
 | :--- | :--- | :--- |
 | **底层实现** | 系统原生 `hidutil` + `CGEventTap` | 安装 DriverKit 虚拟 HID 设备驱动 |
 | **权限模型** | 仅需普通用户「设备控制和数据访问」（旧版称「辅助功能」）权限，**无需 `root`** | 需要系统扩展授权与 `root` 后台守护进程 |
@@ -88,7 +88,7 @@ HyperSwitcher **纯本地运行**，拦截全局按键事件需要一次性开�
 - 主界面提供物理雕塑感键帽 (`SculptedKeycapView`) 实时按压动效；顶部菜单栏图标 (`MenuBarIconRenderer`) 与主图标保持 1:1 视觉同源，实时反馈 **就绪 / 按下激活 / 已关闭** 三种状态：
 
 <div align="center">
-  <img src="docs/assets/menubar-states.png" width="360" alt="HyperSwitcher Menu Bar Icon States (Ready, Active, Disabled)" />
+  <img src="docs/assets/menubar-states.png" width="360" alt="Qord Menu Bar Icon States (Ready, Active, Disabled)" />
 </div>
 
 ### 2. 三态单键应用秒切与双应用「工作区」分屏 (`AppSwitcher` & `WindowTiler`)
@@ -151,36 +151,37 @@ swift test \
   -Xlinker -rpath -Xlinker /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
   -Xlinker -rpath -Xlinker /Library/Developer/CommandLineTools/Library/Developer/usr/lib
 
-# 2. 构建并签名 Universal .app（输出 dist/HyperSwitcher.app）
+# 2. 构建并签名 Universal .app（输出 dist/Qord.app）
 chmod +x scripts/build_app.sh scripts/build_dmg.sh scripts/generate_icon.swift
 ./scripts/build_app.sh
 
-# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/HyperSwitcher-v1.2.1-macOS-universal.dmg）
+# 3. 打包 Universal DMG 与 SHA256SUMS.txt（输出 dist/Qord-v1.3.0-macOS-universal.dmg）
 ./scripts/build_dmg.sh
 ```
 
-> **提示**：`scripts/build_app.sh` 会固定使用 `CFBundleIdentifier` (`com.bowen.HyperSwitcher`) 执行 ad-hoc 签名，确保本地重复构建覆盖后 macOS TCC「设备控制和数据访问」（旧版为「辅助功能」）权限记录尽量保持稳定。
+> **提示**：`scripts/build_app.sh` 会固定使用 `CFBundleIdentifier` (`com.bowen.Qord`) 执行 ad-hoc 签名，确保本地重复构建覆盖后 macOS TCC「设备控制和数据访问」（旧版为「辅助功能」）权限记录尽量保持稳定。
 
 ---
 
 ## 常见问题排查
 
 - **在「系统设置 → 键盘 → 键盘快捷键」中录制 Hyper 组合键（如 `Caps Lock + 字母`）**
-  - `v1.1.6` 将全局事件拦截升级为硬件级 `.cghidEventTap`（若无输入监控权限则自动回退 `.cgSessionEventTap`），并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，使系统设置及 macOS 全局快捷键能够准确识别并录制 Hyper 键组合。首次更新后如系统提示需要「输入监控」或「设备控制和数据访问」（旧版为「辅助功能」）权限，请在 **系统设置 → 隐私与安全** 中为 `HyperSwitcher` 放行。
+  - `v1.1.6` 将全局事件拦截升级为硬件级 `.cghidEventTap`（若无输入监控权限则自动回退 `.cgSessionEventTap`），并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，使系统设置及 macOS 全局快捷键能够准确识别并录制 Hyper 键组合。首次更新后如系统提示需要「输入监控」或「设备控制和数据访问」（旧版为「辅助功能」）权限，请在 **系统设置 → 隐私与安全** 中为 `Qord` 放行。
 
 - **按下 Caps Lock 时旧版本曾弹出微信「语音输入 / 麦克风权限未开启」提示**
-  - 在 macOS 底层，`F18` 功能键事件会默认附带 `SecondaryFn (Fn)` 标志位；`v1.1.4` 起 HyperSwitcher 在合成修饰键事件时已严格过滤非标准标志位（仅保留 `Shift` / `Control` / `Option` / `Command`）并改用 `kVK_Command` 键码，彻底避免误触微信 4.2 默认的 `Fn` 语音输入热键。如仍有需要，也可在 **微信 → 设置 → 快捷键 → 语音输入** 中自行修改或关闭该全局热键。
+  - 在 macOS 底层，`F18` 功能键事件会默认附带 `SecondaryFn (Fn)` 标志位；`v1.1.4` 起 Qord 在合成修饰键事件时已严格过滤非标准标志位（仅保留 `Shift` / `Control` / `Option` / `Command`）并改用 `kVK_Command` 键码，彻底避免误触微信 4.2 默认的 `Fn` 语音输入热键。如仍有需要，也可在 **微信 → 设置 → 快捷键 → 语音输入** 中自行修改或关闭该全局热键。
 - **Caps Lock 没有触发 Hyper 键，而是切换了大小写或无反应**
   - 检查主界面 Hyper 键开关是否为开启状态，也可直接点击窗口右上角状态胶囊（如 `● 已就绪`）查看实时 `hidutil` 映射与 `CGEventTap` 状态详情，或在终端执行 `hidutil property --get UserKeyMapping` 查看当前映射。
 - **快捷键按下后无响应**
-  - 确认顶部状态胶囊为绿色 **`● 已就绪`**（如覆盖安装后权限失效，请在 **系统设置 → 隐私与安全 → 设备控制和数据访问**［macOS 26 及更早版本为 **辅助功能**］中重新开关一次 `HyperSwitcher`），并确认未处于快捷键录制状态。
+  - 确认顶部状态胶囊为绿色 **`● 已就绪`**（如覆盖安装后权限失效，请在 **系统设置 → 隐私与安全 → 设备控制和数据访问**［macOS 26 及更早版本为 **辅助功能**］中重新开关一次 `Qord`），并确认未处于快捷键录制状态。
 - **异常强制退出后 Caps Lock 仍处于映射状态**
-  - 重新打开一次 HyperSwitcher 并关闭右上角 Hyper 键开关后再退出，或在终端执行 `hidutil property --set '{"UserKeyMapping":[]}'`。
+  - 重新打开一次 Qord 并关闭右上角 Hyper 键开关后再退出，或在终端执行 `hidutil property --set '{"UserKeyMapping":[]}'`。
 
 ---
 
 ## 版本记录 (Changelog)
 
+- **v1.3.0**：正式更名为 **Qord**（取自 **Q**uad 四枚修饰键 + Ch**ord** 组合键和弦，原名 `HyperSwitcher`）；Bundle ID 更新为 `com.bowen.Qord`，首次启动时自动从旧目录 `~/Library/Application Support/HyperSwitcher/config.json` 无损迁移已有规则与修饰键配置；冲突扫描升级为 `cfprefsd` 内存查询并严格跳过音乐/照片/通讯录等 TCC 隐私保护容器与符号链接目录；同步更新双语 1080p 宣传片。
 - **v1.2.1**：适配 **macOS 27+「系统设置 → 隐私与安全 → 设备控制和数据访问」** 权限名称（在 macOS 14–26 上自动保持显示「辅助功能」）；修复并完善三项核心边界保护：退出或关闭映射时完整保留/恢复用户原有的自定义非 `F18` Caps Lock 映射、强制重置 Hyper 状态时保留物理按住的右侧修饰键、工作区双应用选择器按 `Bundle ID` 去重防自配对；新增中英文双语 README 与 1080p 旁白宣传片。
 - **v1.2.0**：新增**双应用「工作区」分屏切换 (`Workspace Split-Screen`)**（统一规则编辑器支持 1 或 2 个应用、左右/上下分屏布局、50:50 / 60:40 / 40:60 比例预设、槽位互换与工作区三态联动）；支持**自定义 3–4 键左修饰 Hyper 组合**（点击键帽自由切换并可还原默认）与**应用切换快捷键 1–2 修饰键上限约束**（与 Hyper 键清晰隔离）；修复 `.cghidEventTap` 下 Hyper + 按键传递并加入 `IsSecureEventInputEnabled()` 250ms 安全输入自愈及 `.maskAlphaShift` 剥离；打磨卡片对齐与列表圆角裁切细节；完成发布前安全/隐私加固与代码精简（`SafePlistLoader` / `ConfigStore` 符号链接拦截、`hidutil` 受限环境与有界读取、访达真实目录校验、`CGEventTap` 非键盘事件快速放行、后台异步冲突检测及 `NSSupportsAutomaticGraphicsSwitching` 支持）。
 - **v1.1.6**：优化规则编辑弹窗中的快捷键录制器为紧凑集成胶囊样式（内置清除/取消图标）；访达（Finder）支持自定义打开目录（支持快速选择主目录/桌面/下载/文稿或任意文件夹）；事件拦截升级为硬件级 `.cghidEventTap`（自动回退 `.cgSessionEventTap`）并按真实按键顺序逐枚合成左修饰键 `flagsChanged` 事件，兼容 macOS 系统快捷键及系统设置录制。

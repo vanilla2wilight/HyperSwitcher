@@ -550,6 +550,8 @@ struct RuleEditorSheet: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
+        panel.treatsFilePackagesAsDirectories = false
+        panel.showsHiddenFiles = false
 
         let trimmed = customTargetPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
@@ -558,8 +560,6 @@ struct RuleEditorSheet: View {
             if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDir), isDir.boolValue {
                 panel.directoryURL = URL(fileURLWithPath: expanded, isDirectory: true)
             }
-        } else {
-            panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
         }
 
         if panel.runModal() == .OK, let url = panel.url {

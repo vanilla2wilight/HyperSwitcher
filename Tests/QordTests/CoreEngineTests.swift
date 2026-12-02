@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import IOKit.hidsystem
 import Testing
-@testable import HyperSwitcher
+@testable import Qord
 
 // MARK: - Mocks for AppSwitcherCore
 
@@ -285,7 +285,7 @@ struct CoreEngineTests {
 
     @Test @MainActor func configStoreDefaultsAndCRUDPersistenceAndPermissions() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let nestedDir = tempDir.appendingPathComponent("ConfigDir", isDirectory: true)
@@ -355,7 +355,7 @@ struct CoreEngineTests {
 
     @Test @MainActor func configStoreAutoHealsStaleSafariPathWhilePreservingRules() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherHeal-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordHeal-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
@@ -409,7 +409,7 @@ struct CoreEngineTests {
 
     @Test @MainActor func configStoreRejectsOversizedConfigFile() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherOversized-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordOversized-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
@@ -420,6 +420,45 @@ struct CoreEngineTests {
         let store = ConfigStore(configURL: configURL)
         #expect(store.config.hyperKeyEnabled)
         #expect(store.config.rules.count == 1)
+    }
+
+    @Test @MainActor func configStoreMigratesLegacyConfigWhenPrimaryMissing() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QordLegacyMigrate-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let legacyDir = tempDir.appendingPathComponent("HyperSwitcher", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacyDir, withIntermediateDirectories: true)
+        let legacyURL = legacyDir.appendingPathComponent("config.json")
+
+        let customRule = AppShortcutRule(
+            appName: "Notes",
+            bundleIdentifier: "com.apple.Notes",
+            appPath: "/System/Applications/Notes.app",
+            shortcut: KeyCombo(keyCode: 45, modifiers: .option),
+            isEnabled: true
+        )
+        let legacyConfig = AppConfig(
+            hyperKeyEnabled: false,
+            hyperModifiers: [.control, .option, .command],
+            rules: [customRule]
+        )
+        try JSONEncoder().encode(legacyConfig).write(to: legacyURL)
+
+        let qordDir = tempDir.appendingPathComponent("Qord", isDirectory: true)
+        let qordURL = qordDir.appendingPathComponent("config.json")
+
+        // First launch migrates legacy config into Qord/config.json with 0700/0600 permissions
+        let migratedStore = ConfigStore(configURL: qordURL, legacyConfigURL: legacyURL)
+        #expect(!migratedStore.config.hyperKeyEnabled)
+        #expect(migratedStore.config.hyperModifiers == [.control, .option, .command])
+        #expect(migratedStore.config.rules.map(\.bundleIdentifier) == ["com.apple.Notes"])
+        #expect(FileManager.default.fileExists(atPath: qordURL.path))
+
+        // Subsequent updates only touch Qord/config.json and are not overwritten by legacy file
+        migratedStore.setHyperKeyEnabled(true)
+        let secondLaunch = ConfigStore(configURL: qordURL, legacyConfigURL: legacyURL)
+        #expect(secondLaunch.config.hyperKeyEnabled)
     }
 
     // MARK: HidutilManager Parser & Preservation
@@ -1010,7 +1049,7 @@ struct CoreEngineTests {
 
     @Test func systemWorkspaceBundleValidationRejectsMismatchedOrNonAppPaths() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherBundleCheck-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordBundleCheck-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
@@ -1371,7 +1410,7 @@ struct CoreEngineTests {
     @Test func resolvedDirectoryURLRejectsAppBundlesAndPackages() throws {
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherDirAudit-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordDirAudit-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
@@ -1429,7 +1468,7 @@ struct CoreEngineTests {
 
     @Test @MainActor func configStoreRejectsSymlinkedConfigAndDirectory() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherSymlinkConfig-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordSymlinkConfig-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 

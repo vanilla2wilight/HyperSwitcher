@@ -69,7 +69,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
                 backing: .buffered,
                 defer: false
             )
-            window.title = "HyperSwitcher"
+            window.title = "Qord"
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.toolbarStyle = .unified
@@ -108,7 +108,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         appMenu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "退出 HyperSwitcher",
+            title: "退出 Qord",
             action: #selector(quitApplication),
             keyEquivalent: "q"
         )
@@ -147,7 +147,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
                 hyperEnabled: appState.hyperKeyEnabled,
                 hyperPressed: appState.isHyperPressed
             )
-            button.toolTip = "HyperSwitcher — 点击管理 Hyper 键与快捷键"
+            button.toolTip = "Qord — 点击管理 Hyper 键与快捷键"
         }
 
         let menu = NSMenu()
@@ -238,7 +238,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "退出 HyperSwitcher",
+            title: "退出 Qord",
             action: #selector(quitApplication),
             keyEquivalent: "q"
         )

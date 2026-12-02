@@ -10,13 +10,18 @@ public final class ConfigStore: ObservableObject {
 
     public let configURL: URL
 
-    public init(configURL: URL? = nil) {
+    public init(configURL: URL? = nil, legacyConfigURL: URL? = nil) {
+        let effectiveLegacyURL: URL?
         if let configURL {
             self.configURL = configURL
+            effectiveLegacyURL = legacyConfigURL
         } else {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support", isDirectory: true)
             self.configURL = appSupport
+                .appendingPathComponent("Qord", isDirectory: true)
+                .appendingPathComponent("config.json")
+            effectiveLegacyURL = legacyConfigURL ?? appSupport
                 .appendingPathComponent("HyperSwitcher", isDirectory: true)
                 .appendingPathComponent("config.json")
         }
@@ -31,6 +36,17 @@ public final class ConfigStore: ObservableObject {
             if healed.didChange {
                 self.save()
             }
+        } else if !FileManager.default.fileExists(atPath: self.configURL.path),
+                  !Self.isSymbolicLink(self.configURL),
+                  let legacyURL = effectiveLegacyURL,
+                  let migrated = Self.loadConfig(from: legacyURL) {
+            let healed = Self.healRulePaths(migrated.rules)
+            self.config = AppConfig(
+                hyperKeyEnabled: migrated.hyperKeyEnabled,
+                hyperModifiers: migrated.hyperModifiers,
+                rules: healed.rules
+            )
+            self.save()
         } else {
             self.config = AppConfig()
             self.save()

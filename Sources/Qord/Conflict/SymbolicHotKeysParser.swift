@@ -20,15 +20,13 @@ public enum SymbolicHotKeysParser: Sendable {
     private static let commandMask: UInt64 = UInt64(CGEventFlags.maskCommand.rawValue)   // 0x100000
 
     public static func loadEnabledHotKeys() -> [SymbolicHotKeyEntry] {
-        if let defaults = UserDefaults(suiteName: "com.apple.symbolichotkeys"),
-           let dict = defaults.dictionaryRepresentation()["AppleSymbolicHotKeys"] as? [String: Any],
-           !dict.isEmpty {
+        if let dict = CFPreferencesCopyAppValue(
+            "AppleSymbolicHotKeys" as CFString,
+            "com.apple.symbolichotkeys" as CFString
+        ) as? [String: Any] {
             return parse(dictionary: dict)
         }
-
-        let plistURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Preferences/com.apple.symbolichotkeys.plist")
-        return loadEnabledHotKeys(fromPlistURL: plistURL)
+        return []
     }
 
     internal static func loadEnabledHotKeys(fromPlistURL plistURL: URL) -> [SymbolicHotKeyEntry] {

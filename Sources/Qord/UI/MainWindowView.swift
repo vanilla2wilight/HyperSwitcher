@@ -82,7 +82,7 @@ struct MainWindowView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("HyperSwitcher")
+                Text("Qord")
                     .font(.title3.weight(.semibold))
                     .tracking(-0.3)
                 Text("Caps Lock Hyper 键 · 单应用与双应用工作区秒切")
@@ -174,7 +174,7 @@ struct MainWindowView: View {
                     .font(.subheadline.weight(.semibold))
             }
 
-            Text("HyperSwitcher 纯本地运行，不连接网络、不安装内核驱动、无需 root 权限。所有按键映射由系统原生 hidutil 与 CGEventTap 完成，并在退出时自动还原 Caps Lock。")
+            Text("Qord 纯本地运行，不连接网络、不安装内核驱动、无需 root 权限。所有按键映射由系统原生 hidutil 与 CGEventTap 完成，并在退出时自动还原 Caps Lock。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

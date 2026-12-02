@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import HyperSwitcher
+@testable import Qord
 
 @Suite("ConflictDetectorTests")
 struct ConflictDetectorTests {
@@ -250,7 +250,7 @@ struct ConflictDetectorTests {
     @Test("Preference plist scanner reads NSUserKeyEquivalents from temp directory")
     func preferenceScannerReadsPlistFiles() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherConflictTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordConflictTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
@@ -282,7 +282,7 @@ struct ConflictDetectorTests {
     @Test("Scoped preference scanning reads only targetBundleIDs, custommenu apps, and GlobalPreferences")
     func scopedPreferenceScanningExcludesUnrelatedPlists() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherScopedPrefs-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordScopedPrefs-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
@@ -458,7 +458,7 @@ struct ConflictDetectorTests {
     @Test("Symlinked plist files are rejected cleanly by scanner and symbolic hotkey loader")
     func symlinkedPlistFilesAreRejected() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HyperSwitcherSymlinkTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QordSymlinkTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
@@ -496,5 +496,89 @@ struct ConflictDetectorTests {
 
         #expect(SymbolicHotKeysParser.loadEnabledHotKeys(fromPlistURL: symlinkHotKeysPlist).isEmpty)
         #expect(SymbolicHotKeysParser.loadEnabledHotKeys(fromPlistURL: targetHotKeysPlist).count == 1)
+    }
+
+    @Test("TCC-protected media and privacy bundle IDs are never scanned")
+    func tccProtectedBundleIDsAreSkipped() throws {
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.Music"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.AMPLibraryAgent"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.amp.mediasharingd"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.TV"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.podcasts"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.Photos"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.AddressBook"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.iCal"))
+        #expect(AppShortcutsScanner.isTCCProtectedBundleID("com.apple.reminders"))
+        #expect(!AppShortcutsScanner.isTCCProtectedBundleID("com.apple.Safari"))
+        #expect(!AppShortcutsScanner.isTCCProtectedBundleID("com.apple.TextEdit"))
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QordTCCGuardTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let musicPlist: [String: Any] = ["NSUserKeyEquivalents": ["播放": "~m"]]
+        let photosPlist: [String: Any] = ["NSUserKeyEquivalents": ["相簿": "~p"]]
+        let textEditPlist: [String: Any] = ["NSUserKeyEquivalents": ["纯文本": "~t"]]
+        let universalAccessPlist: [String: Any] = [
+            "com.apple.custommenu.apps": ["com.apple.Music", "com.apple.Photos", "com.apple.TextEdit"]
+        ]
+
+        try PropertyListSerialization.data(fromPropertyList: musicPlist, format: .binary, options: 0)
+            .write(to: tempDir.appendingPathComponent("com.apple.Music.plist"))
+        try PropertyListSerialization.data(fromPropertyList: photosPlist, format: .binary, options: 0)
+            .write(to: tempDir.appendingPathComponent("com.apple.Photos.plist"))
+        try PropertyListSerialization.data(fromPropertyList: textEditPlist, format: .binary, options: 0)
+            .write(to: tempDir.appendingPathComponent("com.apple.TextEdit.plist"))
+        try PropertyListSerialization.data(fromPropertyList: universalAccessPlist, format: .binary, options: 0)
+            .write(to: tempDir.appendingPathComponent("com.apple.universalaccess.plist"))
+
+        // Scoped scan even when Music & Photos are explicitly passed in targetBundleIDs and custommenu.apps
+        let scoped = AppShortcutsScanner.scanPreferenceShortcuts(
+            preferencesDirectory: tempDir,
+            targetBundleIDs: ["com.apple.Music", "com.apple.Photos"]
+        )
+        #expect(scoped.map(\.menuTitle) == ["纯文本"])
+
+        // Full directory scan also skips TCC-protected plists
+        let full = AppShortcutsScanner.scanPreferenceShortcuts(preferencesDirectory: tempDir)
+        #expect(full.map(\.menuTitle) == ["纯文本"])
+    }
+
+    @Test("AppCatalogScanner skips symlinked folders and protected user directories")
+    func appCatalogScannerSkipsSymlinkedDirectories() throws {
+        let rootDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QordAppScan-\(UUID().uuidString)", isDirectory: true)
+        let appsDir = rootDir.appendingPathComponent("Applications", isDirectory: true)
+        let externalDir = rootDir.appendingPathComponent("ExternalMusicFolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: appsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: externalDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+
+        func createMockApp(in folder: URL, name: String, bundleID: String) throws {
+            let contentsDir = folder
+                .appendingPathComponent("\(name).app", isDirectory: true)
+                .appendingPathComponent("Contents", isDirectory: true)
+            try FileManager.default.createDirectory(at: contentsDir, withIntermediateDirectories: true)
+            let info: [String: Any] = [
+                "CFBundleIdentifier": bundleID,
+                "CFBundleName": name,
+                "CFBundlePackageType": "APPL"
+            ]
+            let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try data.write(to: contentsDir.appendingPathComponent("Info.plist"))
+        }
+
+        try createMockApp(in: appsDir, name: "SafeTool", bundleID: "com.example.SafeTool")
+        try createMockApp(in: externalDir, name: "HiddenMediaApp", bundleID: "com.example.HiddenMediaApp")
+
+        // Create a symlinked directory inside Applications pointing to ExternalMusicFolder
+        try FileManager.default.createSymbolicLink(
+            at: appsDir.appendingPathComponent("LinkedFolder"),
+            withDestinationURL: externalDir
+        )
+
+        let discovered = AppCatalogScanner.scanApps(in: [appsDir], includePinnedFinder: false)
+        #expect(discovered.map(\.bundleIdentifier) == ["com.example.SafeTool"])
     }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Deterministic 1920x1080@30fps renderer for HyperSwitcher's <=30s promo video.
+Deterministic 1920x1080@30fps renderer for Qord's <=30s promo video.
 Renders 5 modular scene MP4s (for hybrid AI + UI stitching on Google Colab)
 plus a complete 26.0s standalone 1080p MP4 with synchronized tactile audio.
 """
@@ -190,7 +190,7 @@ def render_all() -> None:
     concat_txt = CLIPS_DIR / "concat_ui.txt"
     concat_txt.write_text("".join(f"file '{name}'\n" for name, *_ in SCENES), encoding="utf-8")
 
-    master_mp4 = CLIPS_DIR / "hyperswitcher_ui_promo_26s.mp4"
+    master_mp4 = CLIPS_DIR / "qord_ui_promo_26s.mp4"
     subprocess.run(
         [
             "ffmpeg",

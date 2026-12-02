@@ -148,12 +148,100 @@ public enum AppShortcutsScanner: Sendable {
         return parsed
     }
 
+    private static let tccProtectedExactBundleIDs: Set<String> = [
+        // Media & Apple Music (kTCCServiceMediaLibrary)
+        "com.apple.music",
+        "com.apple.itunes",
+        "com.apple.tv",
+        "com.apple.podcasts",
+        "com.apple.amplibraryagent",
+        "com.apple.ampartworkagent",
+        "com.apple.ampdevicediscoveryagent",
+        "com.apple.medialibraryservice",
+        // Photos (kTCCServicePhotos)
+        "com.apple.photos",
+        "com.apple.photolibraryd",
+        "com.apple.cloudphotod",
+        "com.apple.photoanalysisd",
+        // Personal Data Containers (Contacts, Calendars, Reminders, Mail, Messages, Notes, Health, Home, Passwords)
+        "com.apple.addressbook",
+        "com.apple.mobileaddressbook",
+        "com.apple.ical",
+        "com.apple.calendaragent",
+        "com.apple.reminders",
+        "com.apple.remindd",
+        "com.apple.mail",
+        "com.apple.mobilesms",
+        "com.apple.notes",
+        "com.apple.home",
+        "com.apple.health",
+        "com.apple.passwords",
+        "com.apple.passbook"
+    ]
+
+    private static let tccProtectedBundleIDPrefixes: [String] = [
+        "com.apple.amp.",
+        "com.apple.mediaremote",
+        "com.apple.medialibrary"
+    ]
+
+    public static func isTCCProtectedBundleID(_ bundleID: String) -> Bool {
+        let normalized = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return false }
+        if tccProtectedExactBundleIDs.contains(normalized) {
+            return true
+        }
+        return tccProtectedBundleIDPrefixes.contains { normalized.hasPrefix($0) }
+    }
+
     public static func scanPreferenceShortcuts(
         preferencesDirectory: URL? = nil,
         targetBundleIDs: Set<String> = []
     ) -> [CustomAppShortcut] {
-        let prefsDir = preferencesDirectory ?? FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Preferences", isDirectory: true)
+        // Production path: query cfprefsd in-memory APIs only (never open raw plist files in ~/Library/Preferences)
+        // and strictly skip TCC-protected media/privacy bundle identifiers.
+        guard let prefsDir = preferencesDirectory else {
+            var results: [CustomAppShortcut] = []
+
+            if let globalEquivalents = CFPreferencesCopyValue(
+                "NSUserKeyEquivalents" as CFString,
+                kCFPreferencesAnyApplication,
+                kCFPreferencesCurrentUser,
+                kCFPreferencesAnyHost
+            ) as? [String: Any] {
+                results.append(
+                    contentsOf: parseUserKeyEquivalents(
+                        from: ["NSUserKeyEquivalents": globalEquivalents],
+                        appName: "全局系统设置"
+                    )
+                )
+            }
+
+            var scopedBundleIDs = targetBundleIDs
+            if let defaults = UserDefaults(suiteName: "com.apple.universalaccess"),
+               let apps = defaults.stringArray(forKey: "com.apple.custommenu.apps") {
+                scopedBundleIDs.formUnion(apps)
+            }
+
+            for bundleID in scopedBundleIDs.sorted() where isScannableBundleID(bundleID) {
+                guard let equivalents = CFPreferencesCopyAppValue(
+                    "NSUserKeyEquivalents" as CFString,
+                    bundleID as CFString
+                ) as? [String: Any],
+                      !equivalents.isEmpty else {
+                    continue
+                }
+                let appName = resolveAppName(forBundleIdentifier: bundleID)
+                results.append(
+                    contentsOf: parseUserKeyEquivalents(
+                        from: ["NSUserKeyEquivalents": equivalents],
+                        appName: appName
+                    )
+                )
+            }
+
+            return results
+        }
 
         var results: [CustomAppShortcut] = []
 
@@ -163,7 +251,7 @@ public enum AppShortcutsScanner: Sendable {
         }
 
         // Preserve full-directory scan only when an explicit test directory is supplied with no target filter.
-        if preferencesDirectory != nil && targetBundleIDs.isEmpty {
+        if targetBundleIDs.isEmpty {
             guard let fileURLs = try? FileManager.default.contentsOfDirectory(
                 at: prefsDir,
                 includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
@@ -186,13 +274,12 @@ public enum AppShortcutsScanner: Sendable {
             return results
         }
 
-        // Scoped scanning: read only .GlobalPreferences, com.apple.universalaccess custommenu apps,
-        // and explicitly requested targetBundleIDs without enumerating ~/Library/Preferences.
+        // Scoped scanning on explicit directory (used in unit tests).
         var scopedBundleIDs = targetBundleIDs
         scopedBundleIDs.formUnion(
             registeredCustomMenuBundleIDs(
                 in: prefsDir,
-                allowUserDefaults: preferencesDirectory == nil
+                allowUserDefaults: false
             )
         )
 
@@ -227,9 +314,15 @@ public enum AppShortcutsScanner: Sendable {
 
         let candidates = workspace.runningApplications
             .filter { app in
-                app.activationPolicy == .regular &&
-                !app.isTerminated &&
-                app.bundleIdentifier != selfBundleID
+                guard app.activationPolicy == .regular,
+                      !app.isTerminated,
+                      app.bundleIdentifier != selfBundleID else {
+                    return false
+                }
+                if let bundleID = app.bundleIdentifier, isTCCProtectedBundleID(bundleID) {
+                    return false
+                }
+                return true
             }
             .sorted { lhs, rhs in
                 if lhs.processIdentifier == frontmostPID { return true }
@@ -413,7 +506,8 @@ public enum AppShortcutsScanner: Sendable {
               bundleID != "NSGlobalDomain",
               bundleID != ".GlobalPreferences",
               bundleID != "com.apple.symbolichotkeys",
-              bundleID != "com.apple.universalaccess" else {
+              bundleID != "com.apple.universalaccess",
+              !isTCCProtectedBundleID(bundleID) else {
             return false
         }
         return true

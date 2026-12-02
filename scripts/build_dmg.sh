@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-APP_NAME="HyperSwitcher"
+APP_NAME="Qord"
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
 ICON_PATH="$ROOT_DIR/Resources/AppIcon.icns"
 DMG_PATH="$ROOT_DIR/dist/${APP_NAME}.dmg"

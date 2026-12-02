@@ -2,20 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "HyperSwitcher",
+    name: "Qord",
     platforms: [
         .macOS(.v14)
     ],
     products: [
         .executable(
-            name: "HyperSwitcher",
-            targets: ["HyperSwitcher"]
+            name: "Qord",
+            targets: ["Qord"]
         )
     ],
     targets: [
         .executableTarget(
-            name: "HyperSwitcher",
-            path: "Sources/HyperSwitcher",
+            name: "Qord",
+            path: "Sources/Qord",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
@@ -25,9 +25,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "HyperSwitcherTests",
-            dependencies: ["HyperSwitcher"],
-            path: "Tests/HyperSwitcherTests"
+            name: "QordTests",
+            dependencies: ["Qord"],
+            path: "Tests/QordTests"
         )
     ],
     swiftLanguageModes: [.v5]

@@ -53,5 +53,5 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            dist/HyperSwitcher-*.dmg
+            dist/Qord-*.dmg
             dist/SHA256SUMS.txt
