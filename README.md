@@ -19,7 +19,7 @@
 
 **Qord**（取自 **Q**uad + Ch**ord**）是一款纯原生 Swift / AppKit / SwiftUI 编写的轻量级 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)** 映射，并结合类似 Raycast 的 **单键三态应用秒切**、**双应用工作区分屏** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
 
-https://github.com/user-attachments/assets/b0fb6272-9427-4a90-8908-e0407aec04c9
+https://github.com/user-attachments/assets/8e32690e-ed84-4326-bb15-bafeaf7969f8
 
 <p align="center">
   <sub>🎬 中文宣传片（播放时请点击右上角开启声音）</sub>
