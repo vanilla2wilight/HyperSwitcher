@@ -17,7 +17,7 @@
 
 ---
 
-Qord is a lightweight macOS utility written in pure native Swift, AppKit, and SwiftUI. Built entirely on macOS's built-in **`hidutil` + `CGEventTap`**, it remaps **Caps Lock → Hyper Key (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)**, pairs it with Raycast-style **3-state single-shortcut app toggling** and **dual-app workspace split-screen tiling**, and guards your bindings with **4-layer real-time shortcut conflict detection**—with zero kernel extensions, zero DriverKit virtual devices, and no `root` background daemons.
+**Qord** (from **Q**uad + Ch**ord**) is a lightweight macOS utility written in pure native Swift, AppKit, and SwiftUI. Built entirely on macOS's built-in **`hidutil` + `CGEventTap`**, it remaps **Caps Lock → Hyper Key (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)**, pairs it with Raycast-style **3-state single-shortcut app toggling** and **dual-app workspace split-screen tiling**, and guards your bindings with **4-layer real-time shortcut conflict detection**—with zero kernel extensions, zero DriverKit virtual devices, and no `root` background daemons.
 
 https://github.com/user-attachments/assets/15f10bac-67cd-44a8-ad7d-8bd91b239c64
 
@@ -132,7 +132,7 @@ AppSwitcher / WindowTiler (Bundle ID verified) ──▶ 3-State App Toggle / Du
 - **Zero Network, 100% Local &amp; Minimal Event Inspection**: Makes zero network requests and collects zero telemetry or keystroke logs. Non-keyboard events fast-path straight through `CGEventTap` without reading keyboard fields when Hyper is not held, and `IsSecureEventInputEnabled()` is queried lazily only on non-`F18` presses.
 - **Non-Destructive Key Remapping &amp; Bounded Subprocess**: Preserves all non-Caps Lock `UserKeyMapping` entries (such as Esc ↔ Grave) as well as any pre-existing user Caps Lock mapping on exit; invokes `/usr/bin/hidutil` with a locked minimal environment (`PATH=/usr/bin:/bin`, `LANG=C`), a 1 MiB output cap, and a 2-second timeout.
 - **Hardware-Level `.cghidEventTap` &amp; Secure Input Self-Healing**: Prefers `.cghidEventTap` (falling back to `.cgSessionEventTap` if needed) and synthesizes individual left modifier `flagsChanged` steps so macOS System Settings and global shortcut recorders recognize Hyper combos natively; pairs a 250ms `IsSecureEventInputEnabled()` watchdog, `.maskAlphaShift` &amp; `.maskSecondaryFn` stripping, and sleep / `.tapDisabledByTimeout` auto-reset to prevent stuck modifiers.
-- **Scoped Plist Reading, Symlink Rejection &amp; Strict File Permissions**: Scans only `.GlobalPreferences`, registered custom-menu apps, and rule-referenced bundle IDs through `SafePlistLoader` (regular-file check, symlink rejection, `≤ 2 MiB` cap). Config directory and `config.json` enforce `0700` / `0600` POSIX permissions, symlink rejection, and a `1 MiB` size limit.
+- **In-Memory `cfprefsd` Queries, TCC Privacy Isolation &amp; Symlink Rejection**: Queries custom menu equivalents via `CFPreferences` in-memory APIs (without touching raw plist files in `~/Library/Preferences`) while strictly skipping TCC-protected media/personal-data bundle IDs (Music, Photos, Contacts, Calendars, Messages, etc.) and protected directories. System hotkeys and config files enforce regular-file checks and symlink rejection; config directory and `config.json` enforce `0700` / `0600` POSIX permissions (with automatic first-launch migration from legacy `HyperSwitcher` configs).
 
 ---
 

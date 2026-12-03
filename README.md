@@ -17,7 +17,7 @@
 
 ---
 
-Qord 是一款纯原生 Swift / AppKit / SwiftUI 编写的 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)** 映射，并结合类似 Raycast 的 **单键三态秒切** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
+**Qord**（取自 **Q**uad + Ch**ord**）是一款纯原生 Swift / AppKit / SwiftUI 编写的轻量级 macOS 工具，利用系统自带的 **`hidutil` + `CGEventTap`** 实现 **Caps Lock → Hyper 键 (`⌃⌥⇧⌘` / `left_shift + left_control + left_option + left_command`)** 映射，并结合类似 Raycast 的 **单键三态应用秒切**、**双应用工作区分屏** 与 **四层实时快捷键冲突检测**——无需安装任何内核扩展、DriverKit 驱动或 `root` 后台守护进程。
 
 https://github.com/user-attachments/assets/b0fb6272-9427-4a90-8908-e0407aec04c9
 
@@ -132,7 +132,7 @@ AppSwitcher / WindowTiler (Bundle ID 校验) ──▶ 单应用三态切换 / �
 - **零网络、纯本地与事件最小化读取**：不发起任何网络请求，不收集任何遥测或键盘输入内容；`CGEventTap` 热路径对非键盘事件（且未按住 Hyper 键时）直接快速放行，不读取 `CGEvent` 键盘字段，仅在按压非 `F18` 按键时惰性查询 `IsSecureEventInputEnabled()`。
 - **非破坏性键位映射与受控子进程**：仅增删 Caps Lock 映射项并完整保留用户的其他 `UserKeyMapping`（如 Esc ↔ Grave）；调用 `/usr/bin/hidutil` 时锁定最小环境变量（`PATH=/usr/bin:/bin`、`LANG=C`）、1 MiB 输出读取上限与 2 秒超时保护。
 - **`.cghidEventTap` 与安全输入加固**：优先使用硬件级 `.cghidEventTap` 保持与系统设置快捷键录制兼容（避免误判物理按键状态导致修饰键丢失），配合按压态 `IsSecureEventInputEnabled()` 监控（主线程 250ms Watchdog）、`.maskAlphaShift` 剥离、系统休眠及 `.tapDisabledByTimeout` 自动重置，防止 Hyper 修饰键残留卡死。
-- **最小化偏好读取、防符号链接与权限隔离**：仅按需扫描全局与规则相关应用的偏好文件，通过统一 `SafePlistLoader` 校验常规文件属性、拦截符号链接并限制 `≤ 2 MiB`；配置目录与 `config.json` 强制使用 `0700` / `0600` 权限、符号链接拦截及 `1 MiB` 上限校验。
+- **内存级偏好查询、TCC 隐私容器隔离与防符号链接**：用户菜单热键通过 `CFPreferences` / `cfprefsd` 内存接口按需读取（不直接扫描 `~/Library/Preferences` 原始文件），严格跳过音乐、照片、通讯录、日历、信息等 TCC 隐私保护 Bundle ID 及受保护目录；系统热键与配置文件通过 `SafePlistLoader` 拦截符号链接并限制文件体积，配置目录与 `config.json` 强制使用 `0700` / `0600` 权限（首次启动支持从旧版 `HyperSwitcher` 目录自动迁移配置）。
 
 ---
 
